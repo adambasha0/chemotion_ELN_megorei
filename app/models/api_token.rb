@@ -7,17 +7,20 @@
 #  id                :bigint           not null, primary key
 #  agent_permissions :jsonb
 #  expires_at        :datetime
+#  last_used_at      :datetime
 #  name              :string
 #  revoked_at        :datetime
 #  token_digest      :string           not null
 #  created_at        :datetime         not null
 #  updated_at        :datetime         not null
+#  oauth_client_id   :bigint
 #  user_id           :bigint           not null
 #
 # Indexes
 #
-#  index_api_tokens_on_token_digest  (token_digest) UNIQUE
-#  index_api_tokens_on_user_id       (user_id)
+#  index_api_tokens_on_oauth_client_id  (oauth_client_id)
+#  index_api_tokens_on_token_digest     (token_digest) UNIQUE
+#  index_api_tokens_on_user_id          (user_id)
 #
 # Foreign Keys
 #
@@ -37,13 +40,19 @@ class ApiToken < ApplicationRecord
   }.freeze
   AGENT_PERMISSION_KEYS = (%w[access collections write_mode approval] + AGENT_PERMISSION_DEFAULTS.keys).freeze
 
+  LAST_USED_PRECISION = 5.minutes
+
   belongs_to :user
+  # Set on the agent token of an OAuth grant (a connected app); its credentials are oauth_tokens.
+  belongs_to :oauth_client, optional: true
+  has_many :oauth_tokens, dependent: :delete_all
 
   attr_reader :plain_token
 
   before_create :generate_token!
 
   validate :validate_agent_permissions, if: -> { agent_token? && will_save_change_to_agent_permissions? }
+  validate :connected_app_is_agent_token, if: -> { oauth_client_id.present? && !agent_token? }
 
   scope :active, lambda {
     where(revoked_at: nil)
@@ -78,7 +87,21 @@ class ApiToken < ApplicationRecord
   end
 
   def revoke!
-    update!(revoked_at: Time.current)
+    transaction do
+      update!(revoked_at: Time.current)
+      oauth_tokens.where(revoked_at: nil).update_all(revoked_at: revoked_at) # rubocop:disable Rails/SkipsModelValidations
+    end
+  end
+
+  def connected_app?
+    oauth_client_id.present?
+  end
+
+  # Records use at most once per LAST_USED_PRECISION.
+  def touch_last_used!
+    return if last_used_at&.after?(LAST_USED_PRECISION.ago)
+
+    update_column(:last_used_at, Time.current) # rubocop:disable Rails/SkipsModelValidations
   end
 
   # An agent token is accepted on /api/v1/mcp only, where Mcp::Permissions enforces its config.
@@ -204,6 +227,10 @@ class ApiToken < ApplicationRecord
     return if invalid.empty?
 
     agent_permissions_error("collections #{invalid.join(', ')} are not accessible or not selectable")
+  end
+
+  def connected_app_is_agent_token
+    errors.add(:agent_permissions, 'of a connected app cannot be removed')
   end
 
   def agent_permissions_error(message)

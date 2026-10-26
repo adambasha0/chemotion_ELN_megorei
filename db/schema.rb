@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_27_130000) do
+ActiveRecord::Schema[7.2].define(version: 2026_10_27_140000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -108,6 +108,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_27_130000) do
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
     t.jsonb "agent_permissions"
+    t.bigint "oauth_client_id"
+    t.datetime "last_used_at", precision: nil
+    t.index ["oauth_client_id"], name: "index_api_tokens_on_oauth_client_id"
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
     t.index ["user_id"], name: "index_api_tokens_on_user_id"
   end
@@ -1087,6 +1090,51 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_27_130000) do
     t.index ["message_id", "user_id"], name: "index_notifications_on_message_id_and_user_id", unique: true
   end
 
+  create_table "oauth_authorization_codes", force: :cascade do |t|
+    t.string "code_digest", null: false
+    t.bigint "user_id", null: false
+    t.bigint "oauth_client_id", null: false
+    t.bigint "api_token_id"
+    t.string "redirect_uri", null: false
+    t.string "code_challenge", null: false
+    t.string "resource", null: false
+    t.string "scope"
+    t.jsonb "agent_permissions", null: false
+    t.datetime "grant_expires_at", precision: nil, null: false
+    t.datetime "expires_at", precision: nil, null: false
+    t.datetime "used_at", precision: nil
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["code_digest"], name: "index_oauth_authorization_codes_on_code_digest", unique: true
+  end
+
+  create_table "oauth_clients", force: :cascade do |t|
+    t.string "client_id", null: false
+    t.string "registration_type", null: false
+    t.string "client_name"
+    t.string "client_uri"
+    t.string "application_type", default: "web", null: false
+    t.jsonb "redirect_uris", default: [], null: false
+    t.datetime "metadata_fetched_at", precision: nil
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["client_id"], name: "index_oauth_clients_on_client_id", unique: true
+  end
+
+  create_table "oauth_tokens", force: :cascade do |t|
+    t.bigint "api_token_id", null: false
+    t.string "token_type", null: false
+    t.string "token_digest", null: false
+    t.string "resource", null: false
+    t.datetime "expires_at", precision: nil, null: false
+    t.datetime "used_at", precision: nil
+    t.datetime "revoked_at", precision: nil
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["api_token_id"], name: "index_oauth_tokens_on_api_token_id"
+    t.index ["token_digest"], name: "index_oauth_tokens_on_token_digest", unique: true
+  end
+
   create_table "ols_terms", id: :serial, force: :cascade do |t|
     t.string "owl_name"
     t.string "term_id"
@@ -1936,6 +1984,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_27_130000) do
   add_foreign_key "agent_actions", "users"
   add_foreign_key "agent_sessions", "api_tokens", on_delete: :nullify
   add_foreign_key "agent_sessions", "users"
+  add_foreign_key "api_tokens", "oauth_clients", on_delete: :nullify
   add_foreign_key "api_tokens", "users"
   add_foreign_key "chemicals", "sequence_based_macromolecule_samples"
   add_foreign_key "collection_shares", "collections"
@@ -1947,6 +1996,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_27_130000) do
   add_foreign_key "dose_resp_outputs", "dose_resp_requests"
   add_foreign_key "layer_tracks", "layers", column: "identifier", primary_key: "identifier"
   add_foreign_key "literals", "literatures"
+  add_foreign_key "oauth_authorization_codes", "api_tokens", on_delete: :nullify
+  add_foreign_key "oauth_authorization_codes", "oauth_clients", on_delete: :cascade
+  add_foreign_key "oauth_authorization_codes", "users", on_delete: :cascade
+  add_foreign_key "oauth_tokens", "api_tokens", on_delete: :cascade
   add_foreign_key "reactions_reactant_sbmm_samples", "reactions"
   add_foreign_key "reactions_reactant_sbmm_samples", "sequence_based_macromolecule_samples"
   add_foreign_key "report_templates", "attachments"
