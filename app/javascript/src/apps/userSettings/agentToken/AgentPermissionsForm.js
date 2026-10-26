@@ -3,11 +3,16 @@ import PropTypes from 'prop-types';
 import {
   Col, Form, Row, Spinner, ToggleButton, ToggleButtonGroup,
 } from 'react-bootstrap';
-import { includedViaParent } from 'src/apps/userSettings/agentToken/agentPermissions';
+import {
+  includedViaParent, toolChoice, withRecommendedChoices,
+} from 'src/apps/userSettings/agentToken/agentPermissions';
+
+const CHOICES = [['auto', 'Auto'], ['ask', 'Ask'], ['off', 'Off']];
 
 export const formStateShape = PropTypes.shape({
   access: PropTypes.oneOf(['read', 'write']).isRequired,
-  approval: PropTypes.bool.isRequired,
+  approval: PropTypes.oneOf(['ask', 'direct', 'per_tool']).isRequired,
+  toolApproval: PropTypes.objectOf(PropTypes.oneOf(CHOICES.map(([value]) => value))).isRequired,
   mode: PropTypes.oneOf(['all', 'selected']).isRequired,
   includeShared: PropTypes.bool.isRequired,
   includeSubcollections: PropTypes.bool.isRequired,
@@ -118,9 +123,67 @@ CollectionTree.propTypes = {
   onChange: PropTypes.func.isRequired,
 };
 
+export const toolShape = PropTypes.shape({
+  name: PropTypes.string.isRequired,
+  title: PropTypes.string.isRequired,
+  description: PropTypes.string,
+  recommended: PropTypes.string,
+});
+
+const APPROVAL_HELP = {
+  ask: 'The agent only proposes changes; you approve or reject each one under AI agent activity.',
+  direct: 'The agent writes directly; you can review and revert its changes under AI agent activity.',
+  per_tool: 'Auto writes directly, Ask waits for your approval, Off hides the tool from the agent.',
+};
+
+// One line per write tool with an Auto / Ask / Off choice.
+const ToolApprovalTable = ({ tools, state, onChange }) => {
+  if (tools.length === 0) {
+    return <div className="agent-token-tools text-body-secondary p-2">Loading tools…</div>;
+  }
+  const choose = (name, choice) => onChange({ toolApproval: { ...state.toolApproval, [name]: choice } });
+
+  return (
+    <div className="agent-token-tools">
+      {tools.map((tool) => (
+        <div key={tool.name} className="agent-token-tools__row">
+          <div className="agent-token-tools__text" title={tool.description}>
+            <span className="fw-medium">{tool.title}</span>
+            {tool.description && <span className="agent-token-tools__description">{tool.description}</span>}
+          </div>
+          <ToggleButtonGroup
+            type="radio"
+            size="sm"
+            name={`agent-tool-${tool.name}`}
+            value={toolChoice(state, tool.name)}
+            onChange={(choice) => choose(tool.name, choice)}
+          >
+            {CHOICES.map(([value, label]) => (
+              <ToggleButton
+                key={value}
+                id={`agent-tool-${tool.name}-${value}`}
+                value={value}
+                variant="outline-secondary"
+              >
+                {label}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </div>
+      ))}
+    </div>
+  );
+};
+
+ToolApprovalTable.propTypes = {
+  tools: PropTypes.arrayOf(toolShape).isRequired,
+  state: formStateShape.isRequired,
+  onChange: PropTypes.func.isRequired,
+};
+
 // Options that do not apply stay visible but disabled, so switching access or mode moves nothing.
 const AgentPermissionsForm = ({
-  state, rows, loadingCollections, problem, onChange,
+  state, rows, loadingCollections, problem, tools, onChange,
 }) => {
   const readOnly = state.access === 'read';
   const selected = state.mode === 'selected';
@@ -142,18 +205,44 @@ const AgentPermissionsForm = ({
               Read &amp; write
             </ToggleButton>
           </ToggleButtonGroup>
-          <Form.Check
-            type="switch"
-            id="agent-token-approval"
-            className="mt-3"
-            label="Changes need my approval"
-            checked={!readOnly && state.approval}
-            disabled={readOnly}
-            onChange={(event) => onChange({ approval: event.target.checked })}
-          />
+          <div className="agent-token-form__approval mt-3">
+            <span>Approval</span>
+            <ToggleButtonGroup
+              type="radio"
+              size="sm"
+              name="agent-token-approval"
+              value={state.approval}
+              onChange={(approval) => onChange(approval === 'per_tool'
+                ? { approval, toolApproval: withRecommendedChoices(state, tools) }
+                : { approval })}
+            >
+              <ToggleButton id="agent-token-approval-ask" value="ask" variant="outline-secondary" disabled={readOnly}>
+                Ask for all
+              </ToggleButton>
+              <ToggleButton
+                id="agent-token-approval-direct"
+                value="direct"
+                variant="outline-secondary"
+                disabled={readOnly}
+              >
+                Direct for all
+              </ToggleButton>
+              <ToggleButton
+                id="agent-token-approval-per-tool"
+                value="per_tool"
+                variant="outline-secondary"
+                disabled={readOnly}
+              >
+                Per tool
+              </ToggleButton>
+            </ToggleButtonGroup>
+          </div>
           <Form.Text className="agent-token-form__help">
-            The agent only proposes changes; you approve or reject each one under AI agent activity.
+            {readOnly ? 'A read-only agent cannot change anything.' : APPROVAL_HELP[state.approval]}
           </Form.Text>
+          {!readOnly && state.approval === 'per_tool' && (
+            <ToolApprovalTable tools={tools} state={state} onChange={onChange} />
+          )}
           <Form.Check
             type="switch"
             id="agent-token-create-collections"
@@ -229,11 +318,13 @@ AgentPermissionsForm.propTypes = {
   rows: PropTypes.arrayOf(rowShape).isRequired,
   loadingCollections: PropTypes.bool.isRequired,
   problem: PropTypes.string,
+  tools: PropTypes.arrayOf(toolShape),
   onChange: PropTypes.func.isRequired,
 };
 
 AgentPermissionsForm.defaultProps = {
   problem: null,
+  tools: [],
 };
 
 export default AgentPermissionsForm;

@@ -229,4 +229,19 @@ export default class UsersFetcher {
         return response.json().then((json) => json.token);
       });
   }
+
+  // The write tools an agent token can set to auto, ask or off: [{ name, title, description, recommended }].
+  static fetchAgentTools() {
+    return fetch('/api/v1/users/auth_token/agent_tools', {
+      credentials: 'same-origin',
+      headers: { Accept: 'application/json' },
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new ResponseError(response);
+        }
+
+        return response.json().then((json) => json.tools || []);
+      });
+  }
 }

@@ -36,6 +36,15 @@ const responseError = (status, body) => Object.assign(new Error(`${status}`), {
   status, json: () => Promise.resolve(body),
 });
 
+const TOOLS = [
+  {
+    name: 'create_samples', title: 'Create samples', description: 'Create 1 to 100 samples.', recommended: 'auto',
+  },
+  {
+    name: 'update_sample', title: 'Update sample', description: 'Update a sample.', recommended: 'ask',
+  },
+];
+
 const modalTitled = (wrapper, title) => wrapper.find(AppModal).filterWhere((modal) => modal.prop('title') === title);
 
 describe('AgentTokenModal', () => {
@@ -55,6 +64,7 @@ describe('AgentTokenModal', () => {
 
   beforeEach(() => {
     sinon.stub(CollectionsFetcher, 'fetchCollections').resolves({ own: OWN, shared_with_me: [] });
+    sinon.stub(UsersFetcher, 'fetchAgentTools').resolves(TOOLS);
   });
 
   afterEach(() => {
@@ -67,7 +77,8 @@ describe('AgentTokenModal', () => {
     it('recommends approval and lists own collections without All', async () => {
       await render();
 
-      expect(wrapper.find('input#agent-token-approval').prop('checked')).toBe(true);
+      expect(wrapper.find('input#agent-token-approval-ask').prop('checked')).toBe(true);
+      expect(wrapper.find('.agent-token-tools')).toHaveLength(0);
       expect(wrapper.find('input#agent-token-access-write').prop('checked')).toBe(true);
       expect(wrapper.find('.agent-token-tree__row').map((row) => row.find('label').first().text()))
         .toEqual(['project CU1-fuchsia', 'Sharing Demo', 'Permission Levels']);
@@ -80,8 +91,8 @@ describe('AgentTokenModal', () => {
       wrapper.find('input#agent-token-access-read').simulate('change');
       wrapper.update();
 
-      expect(wrapper.find('input#agent-token-approval').prop('disabled')).toBe(true);
-      expect(wrapper.find('input#agent-token-approval').prop('checked')).toBe(false);
+      expect(wrapper.find('input#agent-token-approval-ask').prop('disabled')).toBe(true);
+      expect(wrapper.find('input#agent-token-approval-per-tool').prop('disabled')).toBe(true);
       expect(wrapper.find('input#agent-token-create-collections').prop('disabled')).toBe(true);
     });
 
@@ -147,6 +158,26 @@ describe('AgentTokenModal', () => {
       });
     });
 
+    it('lists the write tools per tool with the recommended choice and sends every choice', async () => {
+      await render();
+      const create = sinon.stub(UsersFetcher, 'fetchNewAuthToken').resolves({ token: 'chemtoken_x' });
+
+      wrapper.find('input#agent-token-approval-per-tool').simulate('change');
+      wrapper.update();
+      expect(wrapper.find('.agent-token-tools__row').map((row) => row.find('.fw-medium').text()))
+        .toEqual(['Create samples', 'Update sample']);
+      expect(wrapper.find('input#agent-tool-create_samples-auto').prop('checked')).toBe(true);
+      expect(wrapper.find('input#agent-tool-update_sample-ask').prop('checked')).toBe(true);
+
+      wrapper.find('input#agent-tool-update_sample-off').simulate('change');
+      modalTitled(wrapper, 'New AI agent token').prop('onPrimaryAction')();
+      await flush();
+
+      expect(create.firstCall.args[0].agent_permissions).toMatchObject({
+        write_mode: 'propose', approval: { tools: { create_samples: 'auto', update_sample: 'off' } },
+      });
+    });
+
     it('shows the reason of a refused config next to the buttons', async () => {
       await render();
       sinon.stub(UsersFetcher, 'fetchNewAuthToken')
@@ -180,13 +211,29 @@ describe('AgentTokenModal', () => {
       const update = sinon.stub(UsersFetcher, 'updateAgentPermissions').resolves({ id: 21 });
 
       expect(wrapper.find('input#agent-collection-13').prop('checked')).toBe(true);
-      wrapper.find('input#agent-token-approval').simulate('change', { target: { checked: false } });
+      wrapper.find('input#agent-token-approval-direct').simulate('change');
       modalTitled(wrapper, 'Permissions of "Claude Desktop"').prop('onPrimaryAction')();
       await flush();
 
       expect(update.firstCall.args).toEqual([21, { ...token.agent_permissions, write_mode: 'direct' }]);
       expect(onSaved.calledOnce).toBe(true);
       expect(onClose.calledOnce).toBe(true);
+    });
+
+    it('opens a token with per-tool choices in per-tool mode, filling missing tools from write_mode', async () => {
+      const perTool = {
+        ...token,
+        agent_permissions: { ...token.agent_permissions, approval: { tools: { create_samples: 'auto' } } },
+      };
+      await render(perTool);
+      const update = sinon.stub(UsersFetcher, 'updateAgentPermissions').resolves({ id: 21 });
+
+      expect(wrapper.find('input#agent-token-approval-per-tool').prop('checked')).toBe(true);
+      expect(wrapper.find('input#agent-tool-update_sample-ask').prop('checked')).toBe(true);
+      modalTitled(wrapper, 'Permissions of "Claude Desktop"').prop('onPrimaryAction')();
+      await flush();
+
+      expect(update.firstCall.args[1].approval).toEqual({ tools: { create_samples: 'auto', update_sample: 'ask' } });
     });
 
     it('converts to a classic token only after the in-app confirmation', async () => {

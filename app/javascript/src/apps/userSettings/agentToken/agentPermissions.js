@@ -1,9 +1,11 @@
 // Form state <-> api_tokens.agent_permissions (claude-work/mcp/agent-permissions-contract.md).
 
+// approval: 'ask' (every write is a proposal), 'direct', or 'per_tool' (toolApproval: tool name => auto|ask|off).
 // New agent tokens start safe: read & write, but every change waits for the user's approval.
 export const defaultFormState = () => ({
   access: 'write',
-  approval: true,
+  approval: 'ask',
+  toolApproval: {},
   mode: 'all',
   includeShared: true,
   includeSubcollections: true,
@@ -17,9 +19,14 @@ export const formStateFrom = (permissions) => {
   const collections = permissions.collections || {};
   const items = {};
   (collections.items || []).forEach((item) => { items[item.id] = item.access; });
+  const toolApproval = { ...((permissions.approval && permissions.approval.tools) || {}) };
+  let approval = permissions.write_mode === 'propose' ? 'ask' : 'direct';
+  if (Object.keys(toolApproval).length > 0) approval = 'per_tool';
   return {
     access: permissions.access === 'read' ? 'read' : 'write',
-    approval: permissions.write_mode === 'propose',
+    approval,
+    toolApproval,
+    writeMode: permissions.write_mode === 'direct' ? 'direct' : 'propose',
     mode: collections.mode === 'selected' ? 'selected' : 'all',
     includeShared: permissions.include_shared !== false,
     includeSubcollections: permissions.include_subcollections !== false,
@@ -28,8 +35,32 @@ export const formStateFrom = (permissions) => {
   };
 };
 
+// What a write tool does under per-tool approval: its own choice, else what the saved write_mode means for it.
+export const toolChoice = (state, toolName) => state.toolApproval[toolName]
+  || ((state.writeMode || 'propose') === 'direct' ? 'auto' : 'ask');
+
+// Switching to per tool fills the tools without a choice with the server's recommendation.
+// @param tools [Array<Object>] the write tools of GET /users/auth_token/agent_tools
+export const withRecommendedChoices = (state, tools) => {
+  const toolApproval = { ...state.toolApproval };
+  (tools || []).forEach((tool) => {
+    if (!toolApproval[tool.name]) toolApproval[tool.name] = tool.recommended || 'ask';
+  });
+  return toolApproval;
+};
+
+// Per tool, every listed tool is sent explicitly and write tools added later default to ask.
+const approvalConfig = (state, tools) => {
+  if (state.access === 'read' || state.approval !== 'per_tool') {
+    return { write_mode: state.approval === 'direct' ? 'direct' : 'propose' };
+  }
+  const choices = { ...state.toolApproval };
+  (tools || []).forEach((tool) => { choices[tool.name] = toolChoice(state, tool.name); });
+  return { write_mode: 'propose', approval: { tools: choices } };
+};
+
 // A read-only token caps every collection at read, so its items are sent as read.
-export const toAgentPermissions = (state) => {
+export const toAgentPermissions = (state, tools = []) => {
   const items = state.mode === 'selected'
     ? Object.entries(state.items).map(([id, access]) => ({
       id: Number(id), access: state.access === 'read' ? 'read' : access,
@@ -37,7 +68,7 @@ export const toAgentPermissions = (state) => {
     : [];
   return {
     access: state.access,
-    write_mode: state.approval ? 'propose' : 'direct',
+    ...approvalConfig(state, tools),
     collections: { mode: state.mode, items },
     include_subcollections: state.includeSubcollections,
     include_shared: state.includeShared,
@@ -100,7 +131,9 @@ export const scopeSummary = (permissions) => {
   const write = permissions.access === 'write';
   const collections = permissions.collections || {};
   const parts = [write ? 'Read & write' : 'Read only'];
-  if (write) parts.push(permissions.write_mode === 'propose' ? 'approval required' : 'changes without approval');
+  const perTool = permissions.approval && Object.keys(permissions.approval.tools || {}).length > 0;
+  if (write && perTool) parts.push('approval per tool');
+  else if (write) parts.push(permissions.write_mode === 'propose' ? 'approval required' : 'changes without approval');
   if (collections.mode === 'selected') {
     parts.push(plural((collections.items || []).length, 'collection'));
   } else {

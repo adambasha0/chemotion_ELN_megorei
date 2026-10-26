@@ -121,6 +121,7 @@ const AgentTokenModal = ({
   const [days, setDays] = useState(30);
   const [state, setState] = useState(() => (editing ? formStateFrom(token.agent_permissions) : defaultFormState()));
   const [collections, setCollections] = useState({ rows: [], loading: true });
+  const [tools, setTools] = useState([]);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
   const [created, setCreated] = useState(null);
@@ -134,6 +135,9 @@ const AgentTokenModal = ({
       .then((json) => collectionRows((json && json.own) || []))
       .catch(() => [])
       .then((rows) => { if (!cancelled) setCollections({ rows, loading: false }); });
+    UsersFetcher.fetchAgentTools()
+      .catch(() => [])
+      .then((list) => { if (!cancelled) setTools(list); });
     return () => { cancelled = true; };
   }, [show]);
 
@@ -155,7 +159,7 @@ const AgentTokenModal = ({
     name: name.trim(),
     expires_in_days: days,
     otp_attempt: otpAttempt,
-    agent_permissions: toAgentPermissions(state),
+    agent_permissions: toAgentPermissions(state, tools),
   }).then((res) => {
     setOtp({ show: false, wrong: false, value: '' });
     setCreated(res.token);
@@ -170,7 +174,7 @@ const AgentTokenModal = ({
   const save = (otpAttempt = otp.value) => {
     setError('');
     setSaving(true);
-    (editing ? update(toAgentPermissions(state)) : create(otpAttempt))
+    (editing ? update(toAgentPermissions(state, tools)) : create(otpAttempt))
       .catch(fail)
       .finally(() => setSaving(false));
   };
@@ -254,6 +258,7 @@ const AgentTokenModal = ({
             rows={collections.rows}
             loadingCollections={collections.loading}
             problem={problem}
+            tools={tools}
             onChange={change}
           />
         </Form>

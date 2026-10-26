@@ -83,3 +83,51 @@
 .agent-token-created__copy {
   min-width: 5.5rem;
 }
+
+.agent-token-form__approval {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+
+  + .agent-token-form__help {
+    margin-left: 0;
+    margin-top: 0.25rem;
+  }
+}
+
+// Per-tool approval: one line per write tool, the choice in a fixed column.
+.agent-token-tools {
+  max-height: 15rem;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  overflow-y: auto;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.5rem;
+  }
+
+  &__text {
+    min-width: 0;
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    white-space: nowrap;
+  }
+
+  &__description {
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-size: 0.85714286rem;
+    color: var(--bs-secondary-color);
+  }
+
+  .btn-group {
+    flex-shrink: 0;
+  }
+}

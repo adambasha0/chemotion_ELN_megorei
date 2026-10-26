@@ -1,7 +1,7 @@
 import expect from 'expect';
 import {
   claudeCodeCommand, collectionRows, collectionsTitle, defaultFormState, formProblem, formStateFrom,
-  includedViaParent, scopeSummary, toAgentPermissions,
+  includedViaParent, scopeSummary, toAgentPermissions, toolChoice, withRecommendedChoices,
 } from 'src/apps/userSettings/agentToken/agentPermissions';
 
 const collection = (id, label, ancestry = '/', extra = {}) => ({
@@ -31,6 +31,58 @@ describe('agentPermissions', () => {
     };
 
     expect(toAgentPermissions(formStateFrom(saved))).toEqual(saved);
+  });
+
+  describe('per-tool approval', () => {
+    const tools = [
+      { name: 'create_samples', recommended: 'auto' },
+      { name: 'update_sample', recommended: 'ask' },
+      { name: 'add_comment' },
+    ];
+    const saved = {
+      access: 'write',
+      write_mode: 'propose',
+      approval: { tools: { create_samples: 'auto', update_sample: 'off' } },
+      collections: { mode: 'all', items: [] },
+      include_subcollections: true,
+      include_shared: true,
+      can_create_collections: false,
+    };
+
+    it('round-trips a per-tool config', () => {
+      const state = formStateFrom(saved);
+      expect(state.approval).toEqual('per_tool');
+      expect(toAgentPermissions(state)).toEqual(saved);
+    });
+
+    it('shows a tool without a choice as what write_mode means for it', () => {
+      const state = formStateFrom(saved);
+      expect(toolChoice(state, 'add_comment')).toEqual('ask');
+      expect(toolChoice({ ...state, writeMode: 'direct' }, 'add_comment')).toEqual('auto');
+    });
+
+    it('sends every listed tool explicitly', () => {
+      const state = { ...formStateFrom(saved), writeMode: 'direct' };
+      expect(toAgentPermissions(state, tools).approval.tools)
+        .toEqual({ create_samples: 'auto', update_sample: 'off', add_comment: 'auto' });
+    });
+
+    it('fills missing choices with the recommendation, defaulting to ask', () => {
+      const state = { ...defaultFormState(), toolApproval: { update_sample: 'off' } };
+      expect(withRecommendedChoices(state, tools))
+        .toEqual({ create_samples: 'auto', update_sample: 'off', add_comment: 'ask' });
+    });
+
+    it('drops the per-tool map for all ask, all direct and read-only', () => {
+      const state = formStateFrom(saved);
+      expect(toAgentPermissions({ ...state, approval: 'direct' }, tools)).not.toHaveProperty('approval');
+      expect(toAgentPermissions({ ...state, approval: 'ask' }, tools).write_mode).toEqual('propose');
+      expect(toAgentPermissions({ ...state, access: 'read' }, tools)).not.toHaveProperty('approval');
+    });
+
+    it('says so in the token list line', () => {
+      expect(scopeSummary(saved)).toEqual('Read & write · approval per tool · all collections');
+    });
   });
 
   it('caps the selected collections of a read-only token at read and never lets it create collections', () => {
