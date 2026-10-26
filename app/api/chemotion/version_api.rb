@@ -5,7 +5,18 @@ require 'open-uri'
 module Chemotion
   class VersionAPI < Grape::API
     include Grape::Kaminari
+
     helpers ParamsHelpers
+
+    helpers do
+      # The History entries of +record+, optionally only the AI agent ones; agent details are resolved for the
+      # returned page only.
+      def versions_page(record)
+        versions = Versioning::Fetcher.call(record)
+        versions = versions.select { |entry| entry[:agent_action_id] } if params[:agent_only]
+        { versions: Versioning::AgentDetails.call(paginate(Kaminari.paginate_array(versions))) }
+      end
+    end
 
     namespace :versions do
       after_validation do
@@ -23,16 +34,14 @@ module Chemotion
 
         params do
           requires :id, type: Integer, desc: 'Sample id'
+          optional :agent_only, type: Boolean, default: false, desc: 'Only the changes made by AI agents'
         end
 
         paginate per_page: 10, offset: 0, max_per_page: 100
 
         route_param :id do
           get do
-            sample = Sample.with_log_data.find(params[:id])
-            versions = Versioning::Fetcher.call(sample)
-
-            { versions: paginate(Kaminari.paginate_array(versions)) }
+            versions_page(Sample.with_log_data.find(params[:id]))
           end
         end
       end
@@ -42,16 +51,14 @@ module Chemotion
 
         params do
           requires :id, type: Integer, desc: 'Reaction id'
+          optional :agent_only, type: Boolean, default: false, desc: 'Only the changes made by AI agents'
         end
 
         paginate per_page: 10, offset: 0, max_per_page: 100
 
         route_param :id do
           get do
-            reaction = Reaction.with_log_data.find(params[:id])
-            versions = Versioning::Fetcher.call(reaction)
-
-            { versions: paginate(Kaminari.paginate_array(versions)) }
+            versions_page(Reaction.with_log_data.find(params[:id]))
           end
         end
       end
@@ -61,16 +68,14 @@ module Chemotion
 
         params do
           requires :id, type: Integer, desc: 'Research plan id'
+          optional :agent_only, type: Boolean, default: false, desc: 'Only the changes made by AI agents'
         end
 
         paginate per_page: 10, offset: 0, max_per_page: 100
 
         route_param :id do
           get do
-            research_plan = ResearchPlan.with_log_data.find(params[:id])
-            versions = Versioning::Fetcher.call(research_plan)
-
-            { versions: paginate(Kaminari.paginate_array(versions)) }
+            versions_page(ResearchPlan.with_log_data.find(params[:id]))
           end
         end
       end
@@ -80,16 +85,14 @@ module Chemotion
 
         params do
           requires :id, type: Integer, desc: 'Screen id'
+          optional :agent_only, type: Boolean, default: false, desc: 'Only the changes made by AI agents'
         end
 
         paginate per_page: 10, offset: 0, max_per_page: 100
 
         route_param :id do
           get do
-            screen = Screen.with_log_data.find(params[:id])
-            versions = Versioning::Fetcher.call(screen)
-
-            { versions: paginate(Kaminari.paginate_array(versions)) }
+            versions_page(Screen.with_log_data.find(params[:id]))
           end
         end
       end
@@ -99,15 +102,14 @@ module Chemotion
 
         params do
           requires :id, type: Integer, desc: 'Wellplate id'
+          optional :agent_only, type: Boolean, default: false, desc: 'Only the changes made by AI agents'
         end
 
         paginate per_page: 10, offset: 0, max_per_page: 100
 
         route_param :id do
           get do
-            wellplate = Wellplate.with_log_data.find(params[:id])
-            versions = Versioning::Fetcher.call(wellplate)
-            { versions: paginate(Kaminari.paginate_array(versions)) }
+            versions_page(Wellplate.with_log_data.find(params[:id]))
           end
         end
       end
@@ -117,16 +119,14 @@ module Chemotion
 
         params do
           requires :id, type: Integer, desc: 'Device description id'
+          optional :agent_only, type: Boolean, default: false, desc: 'Only the changes made by AI agents'
         end
 
         paginate per_page: 10, offset: 0, max_per_page: 100
 
         route_param :id do
           get do
-            device_description = DeviceDescription.with_log_data.find(params[:id])
-
-            versions = Versioning::Fetcher.call(device_description)
-            { versions: paginate(Kaminari.paginate_array(versions)) }
+            versions_page(DeviceDescription.with_log_data.find(params[:id]))
           end
         end
       end
@@ -139,7 +139,9 @@ module Chemotion
         end
 
         post do
-          Versioning::Reverter.call(params[:changes])
+          result = Versioning::Reverter.call(params[:changes])
+          Mcp::HistoryRevertSync.call(params[:changes], current_user)
+          result
         end
       end
     end
