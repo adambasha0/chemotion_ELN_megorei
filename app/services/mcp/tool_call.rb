@@ -69,6 +69,7 @@ module Mcp
     # Runs the tool in a transaction that is always rolled back; labels are read while its records still exist.
     def preview(instance, action, arguments)
       outcome = nil
+      instance.previewing = true
       ActiveRecord::Base.transaction(requires_new: true) do
         result, error = run(instance, action, arguments)
         changes = error ? [] : ActionLogPresenter.new(@user).change_entries(merge_changes(instance.changes))

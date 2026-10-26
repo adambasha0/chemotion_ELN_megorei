@@ -22,6 +22,8 @@ module Mcp
     end
 
     attr_reader :user, :permissions, :changes
+    # Set while the call runs as a rolled-back proposal preview, so a tool can skip work outside the database.
+    attr_writer :previewing
 
     def initialize(user:, permissions: Permissions.unrestricted)
       @user = user
@@ -36,6 +38,10 @@ module Mcp
     end
 
     private
+
+    def previewing?
+      @previewing == true
+    end
 
     # Every record a write tool creates or updates must be reported here; the agent action log and revert rely on it.
     # @param action [Symbol] :created, :updated, or :added_to_collection (pass collection_id: in extra)
