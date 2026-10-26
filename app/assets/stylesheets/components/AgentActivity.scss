@@ -1,0 +1,260 @@
+// AI agent activity modal (src/components/agentActivity).
+.agent-activity {
+  // A fixed height keeps the header filters and the footer pager in place when the list changes length.
+  .agent-activity__body {
+    height: 70vh;
+    max-height: none;
+  }
+
+  .agent-activity__pager {
+    order: -1;
+    margin-right: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  .agent-activity__list--loading {
+    opacity: 0.55;
+    pointer-events: none;
+  }
+
+  .agent-activity__focus {
+    margin-bottom: 1rem;
+    color: var(--bs-secondary-color);
+  }
+
+  .agent-activity__empty {
+    padding: 4rem 1rem;
+    text-align: center;
+    color: var(--bs-secondary-color);
+  }
+
+  .agent-activity__heading {
+    display: flex;
+    align-items: center;
+    margin-bottom: 0.75rem;
+    font-weight: 600;
+  }
+}
+
+.agent-pending {
+  margin-bottom: 2.25rem;
+}
+
+.agent-session {
+  margin-bottom: 1.75rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    padding: 0.75rem 1rem;
+    background: var(--bs-tertiary-bg);
+    border-bottom: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius) var(--bs-border-radius) 0 0;
+  }
+
+  &__title {
+    font-weight: 600;
+  }
+
+  &__facts {
+    font-size: 0.92857143rem;
+    color: var(--bs-secondary-color);
+  }
+}
+
+.agent-action {
+  padding: 0.75rem 1rem;
+
+  & + & {
+    border-top: 1px solid var(--bs-border-color-translucent);
+  }
+
+  &--highlighted {
+    box-shadow: inset 3px 0 0 var(--bs-primary);
+    background: var(--bs-primary-bg-subtle);
+  }
+
+  // Expired or rejected proposals: still readable, clearly out of play.
+  &--muted {
+    opacity: 0.6;
+  }
+
+  &__head {
+    display: flex;
+    align-items: center;
+    gap: 0.75rem;
+    min-height: 1.9rem;
+  }
+
+  &__time {
+    width: 6.5rem;
+    flex-shrink: 0;
+    color: var(--bs-secondary-color);
+    font-variant-numeric: tabular-nums;
+  }
+
+  &__tool {
+    font-weight: 600;
+    overflow-wrap: anywhere;
+  }
+
+  &__controls {
+    margin-left: auto;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    flex-shrink: 0;
+  }
+
+  // Fixed slots: a badge or button that changes or disappears after a click leaves its neighbours in place.
+  &__state {
+    width: 8.5rem;
+    text-align: center;
+
+    .badge {
+      font-size: 0.85714286rem;
+      font-weight: 500;
+    }
+  }
+
+  &__slot {
+    width: 4.5rem;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  &__summary {
+    margin-top: 0.25rem;
+    padding-left: calc(1.28571429rem + 0.75rem);
+    font-size: 0.92857143rem;
+  }
+
+  &__report {
+    margin-top: 0.5rem;
+    margin-left: calc(1.28571429rem + 0.75rem);
+    padding: 0.5rem 0.75rem;
+    font-size: 0.92857143rem;
+    border-left: 3px solid var(--bs-border-color);
+    background: var(--bs-tertiary-bg);
+  }
+
+  &__details {
+    margin-top: 0.75rem;
+    margin-left: calc(1.28571429rem + 0.75rem);
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(16rem, 1fr));
+    gap: 1rem;
+
+    pre {
+      max-height: 16rem;
+      margin: 0.25rem 0 0;
+      padding: 0.5rem 0.75rem;
+      overflow: auto;
+      font-size: 0.85714286rem;
+      white-space: pre-wrap;
+      word-break: break-word;
+      background: var(--bs-tertiary-bg);
+      border-radius: var(--bs-border-radius-sm);
+    }
+  }
+
+  &__details-title {
+    font-size: 0.85714286rem;
+    font-weight: 600;
+  }
+
+  &__detail-error {
+    margin-top: 0.5rem;
+    margin-left: calc(1.28571429rem + 0.75rem);
+    font-size: 0.92857143rem;
+    color: var(--bs-danger-text-emphasis);
+  }
+}
+
+// The would-be records of a proposal, one per line with their key fields.
+.agent-proposal {
+  &__body {
+    display: flex;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  &__item + &__item {
+    margin-top: 0.125rem;
+  }
+
+  &__facts {
+    margin-left: 0.75rem;
+    color: var(--bs-secondary-color);
+  }
+}
+
+// History (Versions) tab: author cell of agent entries, and the panel of a selected one.
+.agent-version-author {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.25rem;
+  line-height: 1.6;
+}
+
+.agent-version-panel {
+  margin: 0.75rem 0;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  &__head {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+  }
+
+  &__facts {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+  }
+
+  &__actions {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    flex-shrink: 0;
+  }
+
+  // Fixed slot: the button leaves its place empty once the action is reverted, so the link beside it stays put.
+  &__slot {
+    width: 9.5rem;
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  &__note {
+    margin-top: 0.5rem;
+    font-size: 0.92857143rem;
+    color: var(--bs-secondary-color);
+  }
+
+  .agent-action__report {
+    margin-left: 0;
+  }
+}
+
+// The confirmations open on top of the activity modal.
+.agent-activity-confirm {
+  z-index: 1065;
+}
+
+.agent-activity-confirm-backdrop {
+  z-index: 1060;
+}
