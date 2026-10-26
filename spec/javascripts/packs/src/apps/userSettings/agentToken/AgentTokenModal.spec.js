@@ -252,6 +252,12 @@ describe('AgentTokenModal', () => {
       expect(update.firstCall.args).toEqual([21, null]);
       expect(onSaved.calledOnce).toBe(true);
     });
+
+    it('offers no conversion for a connected app', async () => {
+      await render({ ...token, connected_app: { name: 'Claude' } });
+
+      expect(wrapper.find('button').filterWhere((b) => b.text() === 'Convert to classic token')).toHaveLength(0);
+    });
   });
 });
 
@@ -320,6 +326,18 @@ describe('TokenList', () => {
     wrapper.find('.auth-token__agent button').first().simulate('click');
 
     expect(open.calledOnce).toBe(true);
+  });
+
+  it('names a connected app and its last use', () => {
+    const app = {
+      ...tokens[1], id: 4, connected_app: { name: 'Claude', client_uri: null }, last_used_at: null,
+    };
+    const wrapper = mount(React.createElement(TokenList, {
+      tokens: [app], onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(),
+    }));
+
+    const cell = wrapper.find('tbody td').first().text();
+    expect([cell.startsWith('Connected app: Claude'), cell.endsWith('Not used yet')]).toEqual([true, true]);
   });
 });
 

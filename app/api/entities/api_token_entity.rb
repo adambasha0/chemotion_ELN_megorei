@@ -15,6 +15,13 @@ module Entities
     expose :agent_permissions
     expose :agent_token?, as: :is_agent_token
     expose :agent_collections
+    expose :last_used_at do |token|
+      token.last_used_at&.to_i
+    end
+    expose :connected_app, if: ->(token, _options) { token.connected_app? } do |token|
+      client = token.oauth_client
+      { name: client.display_name, client_uri: client.client_uri }
+    end
 
     private
 

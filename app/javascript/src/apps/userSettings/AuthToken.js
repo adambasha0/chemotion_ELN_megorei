@@ -22,6 +22,8 @@ const tokensShape = PropTypes.arrayOf(
     is_agent_token: PropTypes.bool,
     agent_permissions: PropTypes.shape({}),
     agent_collections: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.number, label: PropTypes.string })),
+    last_used_at: PropTypes.number,
+    connected_app: PropTypes.shape({ name: PropTypes.string, client_uri: PropTypes.string }),
   })
 );
 
@@ -459,8 +461,15 @@ const TokenList = ({
         {tokens.map((token) => (
           <tr className={token.revoked ? 'revoked-auth-token' : ''} key={`${token.name}-${token.expires_at}`}>
             <td>
-              {token.name}
+              {token.connected_app ? `Connected app: ${token.connected_app.name}` : token.name}
               {agentAccess && token.is_agent_token && <AgentTokenScope token={token} />}
+              {token.connected_app && (
+                <div className="small text-body-secondary">
+                  {token.last_used_at
+                    ? `Last used ${new Date(token.last_used_at * 1000).toLocaleString()}`
+                    : 'Not used yet'}
+                </div>
+              )}
             </td>
 
             <td>{formatDate(token.expires_at)}</td>

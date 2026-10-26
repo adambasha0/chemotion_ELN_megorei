@@ -196,7 +196,7 @@ const AgentTokenModal = ({
 
   const footer = (
     <div className="agent-token-form__footer-start">
-      {editing && (
+      {editing && !token.connected_app && (
         <Button variant="link" className="p-0 text-danger" disabled={saving} onClick={() => setConfirmConvert(true)}>
           Convert to classic token
         </Button>
@@ -282,6 +282,7 @@ AgentTokenModal.propTypes = {
     id: PropTypes.number.isRequired,
     name: PropTypes.string.isRequired,
     agent_permissions: PropTypes.shape({}),
+    connected_app: PropTypes.shape({ name: PropTypes.string }),
   }),
   onClose: PropTypes.func.isRequired,
   onSaved: PropTypes.func.isRequired,

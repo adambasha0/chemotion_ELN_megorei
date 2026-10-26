@@ -36,7 +36,7 @@ module Entities
     expose :profile
     expose :api_tokens, as: :tokens, using: Entities::ApiTokenEntity,
                         if: ->(_user, opts) { opts[:with_tokens] } do |user, _options|
-      user.api_tokens.not_expired
+      user.api_tokens.not_expired.includes(:oauth_client)
     end
 
     def samples_count
