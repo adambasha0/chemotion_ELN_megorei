@@ -25,6 +25,8 @@ module Chemotion
     namespace :mcp do
       desc 'MCP JSON-RPC message or batch'
       post do
+        error!(Mcp::AgentAccess.denied_response, 403) unless Mcp::AgentAccess.enabled?(current_user)
+
         payload = JSON.parse(request.body.tap(&:rewind).read)
         server = Mcp::Server.new(user: current_user, api_token: current_api_token, session: mcp_session)
         response = server.handle(payload)

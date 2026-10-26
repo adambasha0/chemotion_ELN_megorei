@@ -150,7 +150,11 @@ module Mcp
       raise RpcError.new(INVALID_PARAMS, e.message)
     end
 
+    # A call over the rate limit neither runs nor enters the action log.
     def run_tool(tool, arguments)
+      refusal = RateLimiter.new(user: @user, api_token: @api_token).hit(write: !tool.annotations[:readOnlyHint])
+      return { content: [{ type: 'text', text: refusal }], isError: true } if refusal
+
       ToolCall.new(tool, user: @user, permissions: @permissions, session: @session, api_token: @api_token)
               .perform(arguments)
     end
