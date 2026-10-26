@@ -148,7 +148,8 @@ module Mcp
         end
 
         def compact(sample)
-          Mcp::Serializers.sample(sample).slice(:id, :short_label, :name, :external_label, :molecule, :target_amount)
+          Mcp::Serializers.sample(sample)
+                          .slice(:id, :type, :short_label, :name, :external_label, :molecule, :target_amount)
         end
       end
     end

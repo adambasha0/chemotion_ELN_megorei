@@ -42,6 +42,12 @@ RSpec.describe Mcp::Tools::Write::CreateSamples do
       )
     end
 
+    it 'links every created sample' do
+      result = call_tool('collection_id' => collection.id, 'samples' => entries)
+
+      expect(result[:structuredContent][:samples]).to all(include(url: %r{/mydb/collection/\d+/sample/\d+\z}))
+    end
+
     it "files the samples in the collection and the user's All collection" do
       tool.call('collection_id' => collection.id, 'samples' => entries)
 
