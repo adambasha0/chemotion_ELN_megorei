@@ -168,6 +168,97 @@ describe Chemotion::UserAPI do
     end
   end
 
+  describe 'AI agent tokens' do
+    let(:collection) { create(:collection, user: user, label: 'Agent project') }
+    let(:agent_permissions) do
+      { access: 'read', collections: { mode: 'selected', items: [{ id: collection.id, access: 'read' }] } }
+    end
+    let(:json) { { 'Content-Type' => 'application/json' } }
+
+    describe 'POST /api/v1/users/auth_token' do
+      before do
+        allow(user).to receive_messages(otp_required_for_login: true, validate_and_consume_otp!: true)
+      end
+
+      it 'still creates a classic token without agent_permissions' do
+        post '/api/v1/users/auth_token', params: { name: 'script', otp_attempt: '123456' }.to_json, headers: json
+        expect(response).to have_http_status(:created)
+        expect(ApiToken.find_by(user: user)).not_to be_agent_token
+        expect(JSON.parse(response.body)['token']).to start_with('chemtoken_')
+      end
+
+      it 'creates an agent token' do
+        post '/api/v1/users/auth_token',
+             params: { name: 'Claude', otp_attempt: '123456', agent_permissions: agent_permissions }.to_json,
+             headers: json
+        expect(response).to have_http_status(:created)
+        expect(ApiToken.find_by(user: user).agent_permissions).to include('access' => 'read')
+      end
+
+      it 'refuses invalid agent_permissions before consuming the one-time password' do
+        post '/api/v1/users/auth_token',
+             params: { otp_attempt: '123456', agent_permissions: { access: 'all' } }.to_json, headers: json
+        expect(response).to have_http_status(:bad_request)
+        expect(user).not_to have_received(:validate_and_consume_otp!)
+        expect(ApiToken.where(user: user)).to be_empty
+      end
+    end
+
+    describe 'PUT /api/v1/users/auth_token/:id/agent_permissions' do
+      let(:token) { user.api_tokens.create!(name: 'Claude') }
+
+      def put_permissions(value, id: token.id)
+        put "/api/v1/users/auth_token/#{id}/agent_permissions",
+            params: { agent_permissions: value }.to_json, headers: json
+      end
+
+      it 'turns a token into an agent token and returns it with the collection labels' do
+        put_permissions(agent_permissions)
+        body = JSON.parse(response.body)['token']
+        expect(body).to include('id' => token.id, 'is_agent_token' => true)
+        expect(body['agent_collections'])
+          .to eq [{ 'id' => collection.id, 'label' => 'Agent project', 'access' => 'read' }]
+        expect(token.reload.agent_permissions.dig('collections', 'mode')).to eq 'selected'
+      end
+
+      it 'turns an agent token back into a classic token with null' do
+        token.update!(agent_permissions: agent_permissions)
+        put_permissions(nil)
+        expect(response).to have_http_status(:ok)
+        expect(token.reload).not_to be_agent_token
+      end
+
+      it 'refuses invalid permissions' do
+        put_permissions(access: 'read', collections: { mode: 'selected', items: [{ id: create(:collection).id }] })
+        expect(response).to have_http_status(:bad_request)
+        expect(token.reload).not_to be_agent_token
+      end
+
+      it "does not find another user's token" do
+        put_permissions(agent_permissions, id: create(:person).api_tokens.create!(name: 'x').id)
+        expect(response).to have_http_status(:not_found)
+      end
+
+      it 'refuses a revoked token' do
+        token.revoke!
+        put_permissions(agent_permissions)
+        expect(response).to have_http_status(:conflict)
+      end
+    end
+
+    describe 'GET /api/v1/users/current' do
+      it 'lists each token with its agent permissions' do
+        user.api_tokens.create!(name: 'classic')
+        user.api_tokens.create!(name: 'agent', agent_permissions: agent_permissions)
+        get '/api/v1/users/current'
+        tokens = JSON.parse(response.body).dig('user', 'tokens').index_by { |t| t['name'] }
+        expect(tokens['classic']).to include('is_agent_token' => false, 'agent_permissions' => nil)
+        expect(tokens['agent']).to include('is_agent_token' => true)
+        expect(tokens['agent']['agent_collections'].first).to include('label' => 'Agent project')
+      end
+    end
+  end
+
   describe 'GET /api/v1/users/devices' do
     # named against creation order, so the sort is not satisfied by id order
     let(:own_device) { create(:device, :novnc_settings, name: 'Zeta NMR', novnc_password: 'vnc-password') }

@@ -4,14 +4,15 @@
 #
 # Table name: api_tokens
 #
-#  id           :bigint           not null, primary key
-#  expires_at   :datetime
-#  name         :string
-#  revoked_at   :datetime
-#  token_digest :string           not null
-#  created_at   :datetime         not null
-#  updated_at   :datetime         not null
-#  user_id      :bigint           not null
+#  id                :bigint           not null, primary key
+#  agent_permissions :jsonb
+#  expires_at        :datetime
+#  name              :string
+#  revoked_at        :datetime
+#  token_digest      :string           not null
+#  created_at        :datetime         not null
+#  updated_at        :datetime         not null
+#  user_id           :bigint           not null
 #
 # Indexes
 #
@@ -25,11 +26,24 @@
 require 'digest'
 
 class ApiToken < ApplicationRecord
+  AGENT_ACCESS_LEVELS = %w[read write].freeze
+  AGENT_COLLECTION_MODES = %w[all selected].freeze
+  # propose: a write tool call only stores a proposal that the user approves or rejects.
+  AGENT_WRITE_MODES = %w[direct propose].freeze
+  AGENT_PERMISSION_DEFAULTS = {
+    'include_subcollections' => true,
+    'include_shared' => true,
+    'can_create_collections' => false,
+  }.freeze
+  AGENT_PERMISSION_KEYS = (%w[access collections write_mode] + AGENT_PERMISSION_DEFAULTS.keys).freeze
+
   belongs_to :user
 
   attr_reader :plain_token
 
   before_create :generate_token!
+
+  validate :validate_agent_permissions, if: -> { agent_token? && will_save_change_to_agent_permissions? }
 
   scope :active, lambda {
     where(revoked_at: nil)
@@ -67,7 +81,103 @@ class ApiToken < ApplicationRecord
     update!(revoked_at: Time.current)
   end
 
+  # An agent token is accepted on /api/v1/mcp only, where Mcp::Permissions enforces its config.
+  def agent_token?
+    !agent_permissions.nil?
+  end
+
+  # Fills the optional switches with their defaults; malformed input is kept for the validation to report.
+  def agent_permissions=(value)
+    super(self.class.normalize_agent_permissions(value))
+  end
+
+  # @param config [Hash, nil] an agent_permissions value
+  # @return [Array<Integer>] the ids of its selected collections
+  def self.agent_collection_ids(config)
+    items = config.is_a?(Hash) ? config.dig('collections', 'items') : nil
+    items.is_a?(Array) ? items.filter_map { |item| item['id'] if item.is_a?(Hash) } : []
+  end
+
+  def self.normalize_agent_permissions(value)
+    return value unless value.respond_to?(:to_hash)
+
+    config = AGENT_PERMISSION_DEFAULTS.merge('write_mode' => 'direct').merge(value.to_hash.deep_stringify_keys)
+    collections = config['collections']
+    return config unless collections.is_a?(Hash)
+
+    items = collections['mode'] == 'all' ? [] : collections.fetch('items', [])
+    items = items.map { |item| normalize_agent_item(item) } if items.is_a?(Array)
+    config.merge('collections' => collections.merge('items' => items))
+  end
+
+  def self.normalize_agent_item(item)
+    return item unless item.is_a?(Hash) && item['id'].is_a?(String) && item['id'].match?(/\A\d+\z/)
+
+    item.merge('id' => item['id'].to_i)
+  end
+
   private
+
+  def validate_agent_permissions
+    config = agent_permissions
+    return agent_permissions_error('must be an object') unless config.is_a?(Hash)
+
+    unknown = config.keys - AGENT_PERMISSION_KEYS
+    agent_permissions_error("has unknown keys: #{unknown.join(', ')}") if unknown.any?
+    agent_permissions_error('access must be read or write') unless AGENT_ACCESS_LEVELS.include?(config['access'])
+    unless AGENT_WRITE_MODES.include?(config['write_mode'])
+      agent_permissions_error('write_mode must be direct or propose')
+    end
+    AGENT_PERMISSION_DEFAULTS.each_key do |key|
+      agent_permissions_error("#{key} must be true or false") unless [true, false].include?(config[key])
+    end
+    validate_agent_collections(config['collections'])
+  end
+
+  def validate_agent_collections(collections)
+    return agent_permissions_error('collections must be an object') unless collections.is_a?(Hash)
+
+    unknown = collections.keys - %w[mode items]
+    agent_permissions_error("collections has unknown keys: #{unknown.join(', ')}") if unknown.any?
+    unless AGENT_COLLECTION_MODES.include?(collections['mode'])
+      agent_permissions_error('collections.mode must be all or selected')
+    end
+    items = collections['items']
+    return agent_permissions_error('collections.items must be a list') unless items.is_a?(Array)
+
+    validate_agent_items(items)
+  end
+
+  def validate_agent_items(items)
+    items.reject { |item| valid_agent_item?(item) }.each do |item|
+      agent_permissions_error("collections.items has an invalid entry: #{item.to_json}")
+    end
+    ids = self.class.agent_collection_ids(agent_permissions)
+    duplicates = ids.select { |id| ids.count(id) > 1 }.uniq
+    agent_permissions_error("collections.items lists #{duplicates.join(', ')} twice") if duplicates.any?
+    validate_agent_collection_ids(ids)
+  end
+
+  def valid_agent_item?(item)
+    item.is_a?(Hash) && (item.keys - %w[id access]).empty? && item['id'].is_a?(Integer) &&
+      AGENT_ACCESS_LEVELS.include?(item['access'])
+  end
+
+  # Only newly added ids are checked, so a collection deleted since does not block other edits.
+  def validate_agent_collection_ids(ids)
+    new_ids = ids.grep(Integer) - self.class.agent_collection_ids(agent_permissions_in_database)
+    return if new_ids.empty? || user.nil?
+
+    selectable = Collection.accessible_for(user).unlocked.where(id: new_ids).reorder(nil).pluck(:id)
+    invalid = new_ids - selectable
+    return if invalid.empty?
+
+    agent_permissions_error("collections #{invalid.join(', ')} are not accessible or not selectable")
+  end
+
+  def agent_permissions_error(message)
+    errors.add(:agent_permissions, message)
+  end
 
   def generate_token!
     @plain_token = "chemtoken_#{SecureRandom.hex(32)}"

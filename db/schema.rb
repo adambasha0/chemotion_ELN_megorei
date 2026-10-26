@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
+ActiveRecord::Schema[7.2].define(version: 2026_10_26_100000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -61,6 +61,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_13_120000) do
     t.datetime "revoked_at", precision: nil
     t.datetime "created_at", null: false
     t.datetime "updated_at", null: false
+    t.jsonb "agent_permissions"
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
     t.index ["user_id"], name: "index_api_tokens_on_user_id"
   end

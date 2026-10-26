@@ -48,12 +48,23 @@ class API < Grape::API
     def detect_current_user_from_api_token
       return nil unless current_token&.start_with?('chemtoken_')
 
-      token = ApiToken.authenticate(current_token)
-      return nil unless token
-
-      token.user
+      @current_api_token = ApiToken.authenticate(current_token)
+      @current_api_token&.user
     rescue StandardError
       nil
+    end
+
+    # The ApiToken this request authenticated with; nil for session and JWT requests.
+    def current_api_token
+      current_user && @current_api_token
+    end
+
+    # Agent tokens (ApiToken#agent_token?) are accepted on the MCP endpoint only.
+    def agent_token_outside_mcp?
+      return false unless current_token&.start_with?('chemtoken_')
+      return false if request.path.match?(%r{\A/api/v1/mcp(?:\.json)?/?\z})
+
+      current_api_token&.agent_token? || false
     end
 
     def current_token
@@ -130,6 +141,7 @@ class API < Grape::API
 
   before do
     authenticate! unless public_request?
+    error!('403 Forbidden: AI agent tokens are only accepted on /api/v1/mcp', 403) if agent_token_outside_mcp?
   end
 
   # desc: whitelisted tables and columns for advanced_search

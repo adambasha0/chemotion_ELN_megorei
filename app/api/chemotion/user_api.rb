@@ -135,8 +135,13 @@ module Chemotion
                    values: 1..600,
                    desc: 'Token expiration in days (1–600)'
           optional :name, type: String, desc: 'Name of the item'
+          optional :agent_permissions, type: Hash, desc: 'Makes an AI agent token, accepted on /api/v1/mcp only'
         end
         post do
+          if params[:agent_permissions]
+            agent_token = ApiToken.new(user: current_user, agent_permissions: params[:agent_permissions])
+            error!({ error: agent_token.errors.full_messages.join('; ') }, 400) unless agent_token.valid?
+          end
           if current_user.otp_required_for_login
             unless current_user.validate_and_consume_otp!(params[:otp_attempt])
               error!({
@@ -153,9 +158,28 @@ module Chemotion
           token = current_user.api_tokens.create!(
             expires_at: params[:expires_in_days].days.from_now,
             name: item_name,
+            agent_permissions: params[:agent_permissions],
           )
 
           { token: token.plain_token }
+        end
+
+        desc 'Set or clear (null) the AI agent permissions of a token'
+        params do
+          requires :id, type: Integer, desc: 'Token ID'
+          requires :agent_permissions, type: Hash, desc: 'null turns it back into a classic token'
+        end
+        put ':id/agent_permissions' do
+          error!('403 Forbidden: API tokens may not change agent permissions', 403) if current_api_token
+
+          token = current_user.api_tokens.find_by(id: params[:id])
+          error!('Token not found', 404) unless token
+          error!('Token already revoked', 409) if token.revoked_at
+          unless token.update(agent_permissions: params[:agent_permissions])
+            error!({ error: token.errors.full_messages.join('; ') }, 400)
+          end
+
+          present token, with: Entities::ApiTokenEntity, root: :token
         end
       end
 
