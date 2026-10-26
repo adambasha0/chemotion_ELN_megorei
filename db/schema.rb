@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_26_100000) do
+ActiveRecord::Schema[7.2].define(version: 2026_10_26_110000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -33,6 +33,43 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_26_100000) do
     t.date "to"
     t.string "domain"
     t.string "cat"
+  end
+
+  create_table "agent_actions", force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.uuid "agent_session_id"
+    t.bigint "api_token_id"
+    t.string "tool_name", null: false
+    t.boolean "write", default: false, null: false
+    t.jsonb "arguments", default: {}, null: false
+    t.jsonb "result_summary"
+    t.text "error"
+    t.string "status", default: "pending", null: false
+    t.jsonb "record_changes", default: [], null: false
+    t.string "review_state", default: "unreviewed", null: false
+    t.datetime "reviewed_at", precision: nil
+    t.bigint "reviewed_by_id"
+    t.datetime "reverted_at", precision: nil
+    t.bigint "reverted_by_id"
+    t.jsonb "revert_report"
+    t.integer "duration_ms"
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["agent_session_id"], name: "index_agent_actions_on_agent_session_id"
+    t.index ["user_id", "created_at"], name: "index_agent_actions_on_user_id_and_created_at"
+  end
+
+  create_table "agent_sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
+    t.bigint "user_id", null: false
+    t.bigint "api_token_id"
+    t.string "client_name"
+    t.string "client_version"
+    t.string "protocol_version"
+    t.datetime "last_seen_at", precision: nil
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["api_token_id"], name: "index_agent_sessions_on_api_token_id"
+    t.index ["user_id"], name: "index_agent_sessions_on_user_id"
   end
 
   create_table "analyses_experiments", id: :serial, force: :cascade do |t|
@@ -1872,6 +1909,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_26_100000) do
     t.index ["wellplate_id"], name: "index_wells_on_wellplate_id"
   end
 
+  add_foreign_key "agent_actions", "agent_sessions", on_delete: :nullify
+  add_foreign_key "agent_actions", "api_tokens", on_delete: :nullify
+  add_foreign_key "agent_actions", "users"
+  add_foreign_key "agent_sessions", "api_tokens", on_delete: :nullify
+  add_foreign_key "agent_sessions", "users"
   add_foreign_key "api_tokens", "users"
   add_foreign_key "chemicals", "sequence_based_macromolecule_samples"
   add_foreign_key "collection_shares", "collections"

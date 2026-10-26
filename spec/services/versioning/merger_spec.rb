@@ -32,6 +32,12 @@ RSpec.describe Versioning::Merger do
     expect(merged(version(10, nil), version(100, nil, 'Container'))).to eq [[100, 1], [10, 1]]
   end
 
+  it "carries an agent's source, action and client" do
+    agent = version(10, 'a').merge(source: 'mcp', agent_action_id: 3, client: 'Claude Code')
+    expect(described_class.call(versions: [agent]).first).to include(source: 'mcp', agent_action_id: 3,
+                                                                     client: 'Claude Code')
+  end
+
   it 'orders changes within the same second by their full timestamp' do
     entries = described_class.call(versions: [version(10.2, nil), version(10.7, nil)])
     expect(entries.map { |entry| entry[:time].to_f }).to eq [10.7, 10.2]

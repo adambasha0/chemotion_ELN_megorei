@@ -33,6 +33,9 @@ class Versioning::Merger
         id: grouped_versions.length - index,
         time: v.dig(0, :time),
         user: v.dig(0, :user),
+        source: v.dig(0, :source),
+        agent_action_id: v.dig(0, :agent_action_id),
+        client: v.dig(0, :client),
         changes: changes,
       }
     end

@@ -11,7 +11,7 @@ module Versioning
       # Part of the cache version: bump it whenever the way histories are computed changes, so entries built by
       # older code aren't served until each record happens to be touched again. It goes into the version, not the
       # key, so a bump replaces each record's entry in place instead of leaving the old generation behind.
-      CACHE_VERSION = 6
+      CACHE_VERSION = 7
 
       attr_accessor :record, :name
 
@@ -38,7 +38,8 @@ module Versioning
           removals = sub_key_removals(groups.map(&:last))
 
           groups.each_with_index do |(uuid, versions, changes), index|
-            user_id = versions.first.data.dig('m', '_r')
+            meta = versions.first.data['m'] || {}
+            user_id = meta['_r']
             time = Rational(versions.first.data['ts'], 1000) # keep the milliseconds for ordering
             changes_comparison_hash = {} # hash for changes comparison
             revertible = changes.none? { |key, _v| key == 'created_at' }
@@ -100,6 +101,9 @@ module Versioning
               time: Time.zone.at(time), # timestamp of the change
               user: version_user_names_lookup[user_id], # user
               uuid: uuid, # request group
+              source: meta['source'], # 'mcp' for an AI agent's change
+              agent_action_id: meta['agent_action_id'],
+              client: meta['client'],
               changes: changes_comparison_hash, # changes hash
             }
           end

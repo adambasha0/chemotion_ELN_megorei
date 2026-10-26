@@ -255,6 +255,7 @@ class API < Grape::API
   mount Chemotion::CollectionShareAPI
   mount Chemotion::CollectionElementsAPI
   mount Chemotion::AuthenticationAPI
+  mount Chemotion::McpAPI
 
   if Rails.env.development?
     add_swagger_documentation(info: {
