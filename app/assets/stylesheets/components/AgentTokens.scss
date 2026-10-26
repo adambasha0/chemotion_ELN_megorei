@@ -1,0 +1,85 @@
+// AI agent tokens in Settings > Account (src/apps/userSettings/agentToken).
+.auth-token__agent {
+  margin-top: 0.25rem;
+  font-size: 0.92857143rem;
+}
+
+.auth-token__actions {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+// Fixed slot: Revoke stays in the same column whether or not a row has "Edit permissions".
+.auth-token__edit-slot {
+  width: 8.75rem;
+  flex-shrink: 0;
+}
+
+.agent-token-form__help {
+  display: block;
+  margin-left: 2.5em;
+}
+
+.agent-token-form__sub {
+  margin-top: 0.25rem;
+  margin-left: 1.5rem;
+}
+
+// One reserved line, so a validation message does not push anything down.
+.agent-token-form__hint {
+  min-height: 1.5rem;
+  margin-top: 0.25rem;
+  font-size: 0.85714286rem;
+  color: var(--bs-secondary-color);
+}
+
+.agent-token-form__footer-start {
+  order: -1;
+  margin-right: auto;
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+
+// Fixed height: the dialog keeps its size and its buttons their place however many collections there are.
+.agent-token-tree {
+  height: 15rem;
+  margin-top: 0.5rem;
+  padding: 0.25rem 0.5rem;
+  overflow-y: auto;
+  border: 1px solid var(--bs-border-color);
+  border-radius: var(--bs-border-radius);
+
+  &--disabled {
+    opacity: 0.55;
+  }
+
+  &__row {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 1rem;
+    min-height: 2.25rem;
+
+    .form-check {
+      margin-bottom: 0;
+    }
+  }
+
+  &__access {
+    width: 8rem;
+    flex-shrink: 0;
+    display: flex;
+    justify-content: flex-end;
+  }
+}
+
+.agent-token-created__value {
+  font-family: var(--bs-font-monospace);
+  font-size: 0.85714286rem;
+}
+
+.agent-token-created__copy {
+  min-width: 5.5rem;
+}

@@ -208,4 +208,25 @@ export default class UsersFetcher {
         throw error;
       });
   }
+
+  // Sets the AI agent permissions of a token; null turns it back into a classic token.
+  // Resolves the updated token; an invalid config rejects with a ResponseError (400, { error }).
+  static updateAgentPermissions(tokenId, agentPermissions) {
+    return fetch(`/api/v1/users/auth_token/${tokenId}/agent_permissions`, {
+      credentials: 'same-origin',
+      method: 'PUT',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ agent_permissions: agentPermissions })
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new ResponseError(response);
+        }
+
+        return response.json().then((json) => json.token);
+      });
+  }
 }
