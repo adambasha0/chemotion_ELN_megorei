@@ -17,6 +17,8 @@ module Mcp
       'ping' => :ping,
       'tools/list' => :list_tools,
       'tools/call' => :call_tool,
+      'prompts/list' => :list_prompts,
+      'prompts/get' => :get_prompt,
     }.freeze
 
     INSTRUCTIONS = <<~TEXT
@@ -93,13 +95,17 @@ module Mcp
       { tools: Tools.all.select { |tool| @permissions.tool_allowed?(tool) }.map(&:definition) }
     end
 
+    def list_prompts(_params)
+      { prompts: allowed_prompts.map(&:definition) }
+    end
+
     def initialize_result(params)
       requested = params['protocolVersion']
       protocol_version = PROTOCOL_VERSIONS.include?(requested) ? requested : PROTOCOL_VERSIONS.first
       start_session(params['clientInfo'], protocol_version)
       {
         protocolVersion: protocol_version,
-        capabilities: { tools: { listChanged: false } },
+        capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
         serverInfo: { name: 'chemotion-eln', version: Rails.application.config.version['version'] },
         instructions: INSTRUCTIONS,
       }
@@ -126,6 +132,22 @@ module Mcp
       raise RpcError.new(INVALID_PARAMS, 'arguments must be an object') unless arguments.is_a?(Hash)
 
       run_tool(tool, arguments)
+    end
+
+    def allowed_prompts
+      Prompts.all.reject { |prompt| prompt.requires_write && !@permissions.write_allowed? }
+    end
+
+    def get_prompt(params)
+      prompt = allowed_prompts.find { |candidate| candidate.prompt_name == params['name'] }
+      raise RpcError.new(INVALID_PARAMS, "Unknown prompt: #{params['name']}") unless prompt
+
+      arguments = params['arguments'] || {}
+      raise RpcError.new(INVALID_PARAMS, 'arguments must be an object') unless arguments.is_a?(Hash)
+
+      prompt.new.render(arguments)
+    rescue ToolError => e
+      raise RpcError.new(INVALID_PARAMS, e.message)
     end
 
     def run_tool(tool, arguments)
