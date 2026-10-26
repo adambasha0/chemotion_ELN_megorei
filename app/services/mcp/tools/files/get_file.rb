@@ -39,10 +39,7 @@ module Mcp
           text = text_content(attachment, bytes)
           return text_output(text, data) if text
 
-          url, expires_at = SignedUrl.generate(:download, 'user_id' => user.id,
-                                                          'api_token_id' => permissions.api_token&.id,
-                                                          'attachment_id' => attachment.id)
-          output(data.merge(download_url: url, download_expires_at: expires_at.iso8601))
+          output(data.merge(download_link(attachment)))
         end
 
         # Also checked again by the download URL. Same message for missing and unreadable, so ids cannot be probed.
@@ -56,6 +53,14 @@ module Mcp
         end
 
         private
+
+        # @return [Hash] a short-lived URL the file can be fetched from with a plain GET
+        def download_link(attachment)
+          url, expires_at = SignedUrl.generate(:download, 'user_id' => user.id,
+                                                          'api_token_id' => permissions.api_token&.id,
+                                                          'attachment_id' => attachment.id)
+          { download_url: url, download_expires_at: expires_at.iso8601 }
+        end
 
         def readable_element?(element)
           return false unless ELEMENT_MODELS.value?(element.class) && readable?(element)
