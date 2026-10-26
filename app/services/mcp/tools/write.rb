@@ -2,11 +2,11 @@
 
 module Mcp
   module Tools
-    # Tools that create or change ELN data.
+    # Tools that create or change ELN data, and calculate_stoichiometry, which shares their parsing but writes nothing.
     module Write
       ALL = [
         CreateCollection, CreateSamples, UpdateSample, CreateReaction, UpdateReaction, CreateResearchPlan,
-        AddElementsToCollection
+        AddElementsToCollection, CalculateStoichiometry, ScaleReaction
       ].freeze
     end
   end

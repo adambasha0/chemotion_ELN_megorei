@@ -1,0 +1,304 @@
+{
+  "cases": [
+    {
+      "name": "masses, a volume via density and a product yield",
+      "materials": [
+        {
+          "id": "benzaldehyde",
+          "role": "starting_material",
+          "reference": true,
+          "value": 1.06,
+          "unit": "g",
+          "molecular_weight": 106.12194,
+          "purity": 0.99
+        },
+        {
+          "id": "acetophenone",
+          "role": "reactant",
+          "value": 0.01,
+          "unit": "mol",
+          "molecular_weight": 120.14852
+        },
+        {
+          "id": "ethanol",
+          "role": "solvent",
+          "value": 0.005,
+          "unit": "l",
+          "molecular_weight": 46.06844,
+          "density": 0.789
+        },
+        {
+          "id": "chalcone",
+          "role": "product",
+          "value": 1.5,
+          "unit": "g",
+          "molecular_weight": 208.2552
+        }
+      ],
+      "expected": {
+        "benzaldehyde": {
+          "amount_g": 1.06,
+          "amount_l": 0,
+          "amount_mol": 0.009888624350440637,
+          "equivalent": 1
+        },
+        "acetophenone": {
+          "amount_g": 1.2014852,
+          "amount_l": 0,
+          "amount_mol": 0.01,
+          "equivalent": 1.0112630074328186
+        },
+        "ethanol": {
+          "amount_g": 3.9450000000000007,
+          "amount_l": 0.005,
+          "amount_mol": 0.08563346186673568,
+          "equivalent": 8.65979521842387
+        },
+        "chalcone": {
+          "amount_g": 1.5,
+          "amount_l": 0,
+          "amount_mol": 0.007202701301095963,
+          "max_amount_g": 2.059357441825885,
+          "yield": 0.7283825379386578
+        }
+      }
+    },
+    {
+      "name": "a solution by molarity and a product with a coefficient and purity",
+      "materials": [
+        {
+          "id": "ketone",
+          "role": "starting_material",
+          "reference": true,
+          "value": 0.01,
+          "unit": "mol",
+          "molecular_weight": 100.16
+        },
+        {
+          "id": "butyllithium",
+          "role": "reactant",
+          "value": 0.0044,
+          "unit": "l",
+          "molecular_weight": 64.06,
+          "molarity": 2.5
+        },
+        {
+          "id": "solution_by_mass",
+          "role": "reactant",
+          "value": 0.5,
+          "unit": "g",
+          "molecular_weight": 64.06,
+          "molarity": 2.5,
+          "purity": 0.9
+        },
+        {
+          "id": "dimer",
+          "role": "product",
+          "value": 0.5,
+          "unit": "g",
+          "molecular_weight": 150.2,
+          "coefficient": 2,
+          "purity": 0.9
+        }
+      ],
+      "expected": {
+        "ketone": {
+          "amount_g": 1.0016,
+          "amount_l": 0,
+          "amount_mol": 0.01,
+          "equivalent": 1
+        },
+        "butyllithium": {
+          "amount_g": 0.7046600000000001,
+          "amount_l": 0.0044,
+          "amount_mol": 0.011000000000000001,
+          "equivalent": 1.1
+        },
+        "solution_by_mass": {
+          "amount_g": 0.5,
+          "amount_l": 0.00280986575085857,
+          "amount_mol": 0.007024664377146425,
+          "equivalent": 0.7024664377146425
+        },
+        "dimer": {
+          "amount_g": 0.5,
+          "amount_l": 0,
+          "amount_mol": 0.0029960053262316913,
+          "max_amount_g": 3.004,
+          "yield": 0.14980026631158455
+        }
+      }
+    },
+    {
+      "name": "amounts from equivalents and a yield above 100 %",
+      "materials": [
+        {
+          "id": "acid",
+          "role": "starting_material",
+          "reference": true,
+          "value": 2,
+          "unit": "g",
+          "molecular_weight": 180.16,
+          "purity": 0.98
+        },
+        {
+          "id": "amine",
+          "role": "reactant",
+          "equivalent": 1.5,
+          "molecular_weight": 74.12,
+          "density": 0.713
+        },
+        {
+          "id": "catalyst",
+          "role": "reactant",
+          "equivalent": 0.1,
+          "molecular_weight": 252.3,
+          "purity": 0.95
+        },
+        {
+          "id": "amide",
+          "role": "product",
+          "value": 10,
+          "unit": "g",
+          "molecular_weight": 200
+        }
+      ],
+      "expected": {
+        "acid": {
+          "amount_g": 2,
+          "amount_l": 0,
+          "amount_mol": 0.010879218472468916,
+          "equivalent": 1
+        },
+        "amine": {
+          "amount_g": 1.2095515097690943,
+          "amount_l": 0.001696425679900553,
+          "amount_mol": 0.016318827708703375,
+          "equivalent": 1.5
+        },
+        "catalyst": {
+          "amount_g": 0.2889291390109377,
+          "amount_l": 0,
+          "amount_mol": 0.0010879218472468917,
+          "equivalent": 0.1
+        },
+        "amide": {
+          "amount_g": 10,
+          "amount_l": 0,
+          "amount_mol": 0.05,
+          "max_amount_g": 2.1758436944937833,
+          "yield": 1
+        }
+      }
+    },
+    {
+      "name": "a volume without density or molarity",
+      "materials": [
+        {
+          "id": "reference",
+          "role": "starting_material",
+          "reference": true,
+          "value": 0.5,
+          "unit": "g",
+          "molecular_weight": 50
+        },
+        {
+          "id": "oil",
+          "role": "reactant",
+          "value": 0.002,
+          "unit": "l",
+          "molecular_weight": 80
+        }
+      ],
+      "expected": {
+        "reference": {
+          "amount_g": 0.5,
+          "amount_l": 0,
+          "amount_mol": 0.01,
+          "equivalent": 1
+        },
+        "oil": {
+          "amount_g": 0,
+          "amount_l": 0.002,
+          "amount_mol": 0,
+          "equivalent": 0
+        }
+      }
+    },
+    {
+      "name": "scaled to a new reference amount with locked equivalents",
+      "scale": {
+        "value": 0.02,
+        "unit": "mol"
+      },
+      "materials": [
+        {
+          "id": "benzaldehyde",
+          "role": "starting_material",
+          "reference": true,
+          "value": 1.06,
+          "unit": "g",
+          "molecular_weight": 106.12194,
+          "purity": 0.99
+        },
+        {
+          "id": "acetophenone",
+          "role": "reactant",
+          "value": 0.01,
+          "unit": "mol",
+          "molecular_weight": 120.14852
+        },
+        {
+          "id": "butyllithium",
+          "role": "reactant",
+          "value": 0.0044,
+          "unit": "l",
+          "molecular_weight": 64.06,
+          "molarity": 2.5
+        },
+        {
+          "id": "ethanol",
+          "role": "solvent",
+          "value": 0.005,
+          "unit": "l",
+          "molecular_weight": 46.06844,
+          "density": 0.789
+        },
+        {
+          "id": "chalcone",
+          "role": "product",
+          "molecular_weight": 208.2552
+        }
+      ],
+      "expected": {
+        "benzaldehyde": {
+          "amount_g": 2.1438775757575756,
+          "amount_l": 0,
+          "amount_mol": 0.02,
+          "equivalent": 1
+        },
+        "acetophenone": {
+          "amount_g": 2.430035073476043,
+          "amount_l": 0,
+          "amount_mol": 0.020225260148656374,
+          "equivalent": 1.0112630074328186
+        },
+        "butyllithium": {
+          "amount_g": 1.4251931816352201,
+          "amount_l": 0.008899114465408805,
+          "amount_mol": 0.022247786163522014,
+          "equivalent": 1.1123893081761005
+        },
+        "ethanol": {
+          "amount_g": 7.978865128644939,
+          "amount_l": 0.010112630074328187,
+          "amount_mol": 0.1731959043684774,
+          "equivalent": 8.65979521842387
+        },
+        "chalcone": {
+          "max_amount_g": 4.165104
+        }
+      }
+    }
+  ]
+}
