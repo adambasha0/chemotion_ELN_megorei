@@ -256,6 +256,7 @@ class API < Grape::API
   mount Chemotion::CollectionElementsAPI
   mount Chemotion::AuthenticationAPI
   mount Chemotion::McpAPI
+  mount Chemotion::AgentActionExportAPI
   mount Chemotion::AgentActionAPI
 
   if Rails.env.development?

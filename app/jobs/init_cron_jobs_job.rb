@@ -99,10 +99,10 @@ class InitCronJobsJob < ApplicationJob
   # default schedules: job schedules can be set through env variables or get a weekly default
   ################################################################################################
 
-  # desc: get a default weekly cron_schedule for the job unless cron env variable is defined
+  # desc: get the job's default_cron, else a default weekly cron_schedule, unless cron env variable is defined
   def cron_schedule_default
     env_var = ENV.fetch(job[:cron_variable], nil)
-    return "#{rand(0..59)} #{rand(0..23)} * * #{rand(6..7)}" if env_var.blank?
+    return job[:default_cron] || "#{rand(0..59)} #{rand(0..23)} * * #{rand(6..7)}" if env_var.blank?
 
     return nil if env_var == 'disabled'
 

@@ -33,7 +33,11 @@
 # Indexes
 #
 #  index_agent_actions_on_agent_session_id        (agent_session_id)
+#  index_agent_actions_on_api_token_id_and_id     (api_token_id,id)
 #  index_agent_actions_on_user_id_and_created_at  (user_id,created_at)
+#  index_agent_actions_on_user_id_and_id          (user_id,id)
+#  index_agent_actions_on_user_id_pending         (user_id,expires_at) WHERE ((status)::text = 'pending'::text)
+#  index_agent_actions_on_user_id_unreviewed      (user_id) WHERE ((review_state)::text = 'unreviewed'::text)
 #
 # Foreign Keys
 #

@@ -36,6 +36,13 @@ RSpec.describe InitCronJobsJob do
     )
   end
 
+  it 'uses the default_cron of a job without a schedule in ENV' do
+    ENV['DUMMY_CRON'] = nil
+    Delayed::Job.where(queue: 'dummy').delete_all
+    described_class.perform_now([cron_job_list.first.merge(default_cron: '7 3 * * *')])
+    expect(Delayed::Job.where(queue: 'dummy').last&.cron).to eq '7 3 * * *'
+  end
+
   it "has initialized a reccuring job running next weekend at #{Time.zone.now.strftime('%Y-%m-%d-%a %H:%M:%S')} " \
      "(#{ENV.fetch('DUMMY_CRON', nil)})" do
     ENV['DUMMY_CRON'] = nil

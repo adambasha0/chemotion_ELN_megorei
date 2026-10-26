@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_26_140000) do
+ActiveRecord::Schema[7.2].define(version: 2026_10_26_150000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -61,7 +61,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_26_140000) do
     t.bigint "approved_by_id"
     t.datetime "approved_at", precision: nil
     t.index ["agent_session_id"], name: "index_agent_actions_on_agent_session_id"
+    t.index ["api_token_id", "id"], name: "index_agent_actions_on_api_token_id_and_id"
     t.index ["user_id", "created_at"], name: "index_agent_actions_on_user_id_and_created_at"
+    t.index ["user_id", "expires_at"], name: "index_agent_actions_on_user_id_pending", where: "((status)::text = 'pending'::text)"
+    t.index ["user_id", "id"], name: "index_agent_actions_on_user_id_and_id"
+    t.index ["user_id"], name: "index_agent_actions_on_user_id_unreviewed", where: "((review_state)::text = 'unreviewed'::text)"
   end
 
   create_table "agent_sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|

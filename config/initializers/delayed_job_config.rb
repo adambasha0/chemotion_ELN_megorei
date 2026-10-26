@@ -89,6 +89,9 @@ Rails.application.config.after_initialize do
     { job_class: RefreshElementTagJob, enabled: :default, cron_variable: 'CRON_CONFIG_REFRESH_ELEMENT_TAG' },
     { job_class: DiskUsageJob,         enabled: :default, cron_variable: 'CRON_CONFIG_DISK_USAGE' },
     { job_class: ChemrepoIdJob,        enabled: false,    cron_variable: 'CRON_CONFIG_CHEMREPO_ID' },
+    # Daily unless CRON_CONFIG_AGENT_ACTION_RETENTION says otherwise; only with MCP_READ_LOG_RETENTION_DAYS > 0.
+    { job_class: AgentActionRetentionJob, enabled: AgentActionRetentionJob.enabled? && :default,
+      cron_variable: 'CRON_CONFIG_AGENT_ACTION_RETENTION', default_cron: "#{rand(0..59)} #{rand(1..5)} * * *" },
   ]
 
   # Delete all recurring jobs. Scoped to cron IS NOT NULL: InitCronJobsJob sets `cron:` only
