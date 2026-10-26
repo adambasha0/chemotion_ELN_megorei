@@ -14,10 +14,11 @@ module Mcp
 
         # @param reactions [Array<Reaction>] the touched reactions, at most REACTION_CAP, latest first
         # @param visible [Set<Integer>] reactions whose materials may be shown
-        def initialize(reactions, visible:, window:)
+        def initialize(reactions, visible:, window:, owners: false)
           @reactions = reactions
           @visible = visible
           @window = window
+          @owners = owners
           @materials = ReactionMaterials.new(visible.to_a)
           @truncated = {}
         end
@@ -25,12 +26,12 @@ module Mcp
         # @param touched [Hash{String => ActiveRecord::Relation}] element type => elements touched in the window
         def lists(touched)
           other_samples = touched['sample'].where.not(id: product_sample_ids(touched['reaction']))
+          plans = latest_first(touched['research_plan'].includes(:creator))
+          samples = latest_first(other_samples.includes(:molecule, :molecule_name, :creator))
           {
             reactions: capped(:reactions, @reactions, touched['reaction'].count) { |reaction| reaction_item(reaction) },
-            research_plans: capped(:research_plans, latest_first(touched['research_plan'])) { |plan| plan_item(plan) },
-            samples: capped(:samples, latest_first(other_samples.includes(:molecule, :molecule_name))) do |sample|
-              sample_item(sample)
-            end,
+            research_plans: capped(:research_plans, plans) { |plan| plan_item(plan) },
+            samples: capped(:samples, samples) { |sample| sample_item(sample) },
             open_items: open_items(other_samples),
           }.merge(truncated: @truncated)
         end
@@ -52,6 +53,11 @@ module Mcp
           items.first(LIST_CAP).map(&block)
         end
 
+        # The creator's name, when the digest covers other people's work too.
+        def owner_of(record)
+          @owners ? { owner: record.creator&.name } : {}
+        end
+
         def activity(record)
           created = record.created_at.to_date
           updated = record.updated_at.to_date
@@ -63,7 +69,7 @@ module Mcp
 
         def reaction_item(reaction)
           item = { id: reaction.id, short_label: reaction.short_label, name: reaction.name, status: reaction.status }
-                 .merge(activity(reaction), ReactionMaterials.conditions(reaction))
+                 .merge(activity(reaction), ReactionMaterials.conditions(reaction), owner_of(reaction))
           return item.merge(materials_withheld: true) unless @visible.include?(reaction.id)
 
           item.merge(reaction_materials(reaction))
@@ -79,12 +85,12 @@ module Mcp
         end
 
         def plan_item(plan)
-          { id: plan.id, short_label: plan.short_label, name: plan.name }.merge(activity(plan))
+          { id: plan.id, short_label: plan.short_label, name: plan.name }.merge(activity(plan), owner_of(plan))
         end
 
         def sample_item(sample)
           { id: sample.id, short_label: sample.short_label, name: @materials.name(sample),
-            amount: @materials.amount(sample) }.merge(activity(sample))
+            amount: @materials.amount(sample) }.merge(activity(sample), owner_of(sample))
         end
 
         def open_items(other_samples)

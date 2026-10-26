@@ -19,7 +19,7 @@ module Mcp
                stop at 50 entries and open items consider the 500 most recently updated reactions; truncated gives
                the full count of each cut list. Samples are counted as in the ELN sample list (not those that are
                only reactants or solvents). Defaults: the last 7 days, all readable collections, only elements the
-               user created. All numbers come from the ELN; report them rather than recomputing them.
+               user created; with created_by_me false every entry carries the creator's name as owner. All numbers come from the ELN; report them rather than recomputing them.
              TEXT
              input_schema: {
                properties: {
@@ -43,7 +43,7 @@ module Mcp
             window: { since: window.begin.iso8601, until: window.end.iso8601, created_by_me: mine,
                       collection_id: collection&.id },
             counts: TYPES.index_with { |type| counts(touched[type], window) },
-            **digest(touched, window),
+            **digest(touched, window, !mine),
             yield_source: Yields::SOURCE,
             skipped_restricted_collections: skipped_restricted(TYPES, within: collection && [collection.id]),
           }
@@ -52,9 +52,11 @@ module Mcp
 
         private
 
-        def digest(touched, window)
-          reactions = touched['reaction'].order(updated_at: :desc, id: :desc).limit(WorkDigest::REACTION_CAP).to_a
-          WorkDigest.new(reactions, visible: materials_visible(reactions.map(&:id)), window: window).lists(touched)
+        def digest(touched, window, owners)
+          reactions = touched['reaction'].includes(:creator).order(updated_at: :desc, id: :desc)
+                                         .limit(WorkDigest::REACTION_CAP).to_a
+          WorkDigest.new(reactions, visible: materials_visible(reactions.map(&:id)), window: window, owners: owners)
+                    .lists(touched)
         end
 
         def scope_for(type, collection, mine)
