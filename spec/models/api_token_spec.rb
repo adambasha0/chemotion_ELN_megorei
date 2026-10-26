@@ -175,6 +175,41 @@ RSpec.describe ApiToken, type: :model do
       expect(token_with(config.merge(write_mode: 'propose')).agent_permissions['write_mode']).to eq 'propose'
     end
 
+    describe 'approval' do
+      def with_approval(approval)
+        config.merge(access: 'write', approval: approval)
+      end
+
+      it 'stores a choice per write tool' do
+        approval = { tools: { create_samples: 'auto', update_sample: 'ask', create_reaction: 'off' } }
+        expect(token_with(with_approval(approval)).tap(&:validate).errors).to be_empty
+      end
+
+      it 'rejects anything but auto, ask or off' do
+        expect(errors_for(with_approval(tools: { create_samples: 'always' })))
+          .to eq ['approval.tools.create_samples must be auto, ask or off']
+      end
+
+      it 'rejects read tools and unknown names' do
+        expect(errors_for(with_approval(tools: { get_sample: 'auto', nope: 'off' })))
+          .to eq ['approval.tools lists get_sample, nope, which are not a write tool']
+      end
+
+      it 'rejects a malformed approval' do
+        expect(errors_for(with_approval('auto'))).to eq ['approval must be an object']
+        expect(errors_for(with_approval(tools: [], extra: 1)))
+          .to eq ['approval has unknown keys: extra', 'approval.tools must be an object']
+      end
+
+      it 'does not recheck tool names saved before' do
+        allow(Mcp::ApprovalPolicy).to receive(:write_tool_names).and_return(['gone'])
+        token = user.api_tokens.create!(name: 'agent', agent_permissions: with_approval(tools: { gone: 'off' }))
+        allow(Mcp::ApprovalPolicy).to receive(:write_tool_names).and_call_original
+        changed = token.reload.agent_permissions.merge('include_shared' => false)
+        expect(token.update(agent_permissions: changed)).to be true
+      end
+    end
+
     it 'rejects a config that is not an object, or one without collections' do
       expect(errors_for('read')).to eq ['must be an object']
       expect(errors_for(access: 'read')).to eq ['collections must be an object']

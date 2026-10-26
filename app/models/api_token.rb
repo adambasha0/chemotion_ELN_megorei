@@ -35,7 +35,7 @@ class ApiToken < ApplicationRecord
     'include_shared' => true,
     'can_create_collections' => false,
   }.freeze
-  AGENT_PERMISSION_KEYS = (%w[access collections write_mode] + AGENT_PERMISSION_DEFAULTS.keys).freeze
+  AGENT_PERMISSION_KEYS = (%w[access collections write_mode approval] + AGENT_PERMISSION_DEFAULTS.keys).freeze
 
   belongs_to :user
 
@@ -132,6 +132,37 @@ class ApiToken < ApplicationRecord
       agent_permissions_error("#{key} must be true or false") unless [true, false].include?(config[key])
     end
     validate_agent_collections(config['collections'])
+    validate_agent_approval(config)
+  end
+
+  # approval: { tools: { <write tool name> => auto | ask | off } }, cf. Mcp::ApprovalPolicy. It is optional.
+  def validate_agent_approval(config)
+    return unless config.key?('approval')
+
+    approval = config['approval']
+    return agent_permissions_error('approval must be an object') unless approval.is_a?(Hash)
+
+    unknown = approval.keys - %w[tools]
+    agent_permissions_error("approval has unknown keys: #{unknown.join(', ')}") if unknown.any?
+    tools = approval['tools']
+    return agent_permissions_error('approval.tools must be an object') unless tools.is_a?(Hash)
+
+    tools.reject { |_name, choice| Mcp::ApprovalPolicy::CHOICES.include?(choice) }.each_key do |name|
+      agent_permissions_error("approval.tools.#{name} must be auto, ask or off")
+    end
+    validate_agent_approval_tools(tools.keys)
+  end
+
+  # Only newly added names are checked, so a write tool removed since does not block other edits.
+  def validate_agent_approval_tools(names)
+    stored = agent_permissions_in_database
+    stored_tools = stored.is_a?(Hash) && stored['approval'].is_a?(Hash) ? stored['approval']['tools'] : nil
+    stored_names = stored_tools.is_a?(Hash) ? stored_tools.keys : []
+    invalid = names - stored_names - Mcp::ApprovalPolicy.write_tool_names
+    return if invalid.empty?
+
+    agent_permissions_error("approval.tools lists #{invalid.join(', ')}, which #{invalid.one? ? 'is' : 'are'} " \
+                            'not a write tool')
   end
 
   def validate_agent_collections(collections)

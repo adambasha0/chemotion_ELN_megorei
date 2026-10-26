@@ -26,7 +26,7 @@ module Mcp
     # @return [Hash] an MCP CallToolResult
     def perform(arguments)
       action = start(arguments)
-      return propose(action, arguments) if action.write? && @permissions.propose_mode? && allowed?
+      return propose(action, arguments) if action.write? && @permissions.proposes?(@tool)
 
       execute(action, arguments)
     end

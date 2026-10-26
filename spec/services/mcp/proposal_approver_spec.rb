@@ -37,6 +37,7 @@ RSpec.describe Mcp::ProposalApprover do
 
   before do
     tools = [make_tool, read_tool, Mcp::Tools::Write::CreateSamples]
+    allow(Mcp::Tools).to receive(:all).and_return(tools)
     allow(Mcp::Tools).to receive(:find) { |name| tools.find { |tool| tool.tool_name == name } }
   end
 
@@ -91,6 +92,33 @@ RSpec.describe Mcp::ProposalApprover do
     end
   end
 
+  describe 'per-tool approval' do
+    let(:config) do
+      { access: 'write', collections: { mode: 'all' }, write_mode: 'direct',
+        approval: { tools: { make_sample: 'ask' } } }
+    end
+
+    it 'proposes a tool set to ask although write_mode is direct' do
+      expect(propose).to have_attributes(status: 'pending', record_changes: [])
+    end
+
+    it 'runs a tool set to auto directly although write_mode is propose' do
+      auto = config.merge(write_mode: 'propose', approval: { tools: { make_sample: 'auto' } })
+      token.update!(agent_permissions: auto)
+      expect { propose }.to change { Sample.where(name: 'proposed').count }.by(1)
+      expect(AgentAction.last).to have_attributes(status: 'succeeded', expires_at: nil)
+    end
+
+    it 'hides and refuses a tool set to off' do
+      token.update!(agent_permissions: config.merge(approval: { tools: { make_sample: 'off' } }))
+      tools = Mcp::Server.new(user: user, api_token: token, session: session)
+                         .handle('jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/list')[:result][:tools]
+      expect(tools.pluck(:name)).to eq %w[read_it create_samples]
+      expect(call_tool('make_sample', 'name' => 'x', 'collection_id' => collection.id))
+        .to include(isError: true, content: [include(text: include('does not allow'))])
+    end
+  end
+
   describe 'approving' do
     let!(:action) { propose('approved') }
 
@@ -118,6 +146,15 @@ RSpec.describe Mcp::ProposalApprover do
       token.update!(agent_permissions: config.merge(access: 'read'))
       approve(action)
       expect(action.reload).to have_attributes(status: 'failed', error: include('does not allow'))
+    end
+
+    it 'refuses a tool the token has set to off since' do
+      token.update!(agent_permissions: config.merge(approval: { tools: { make_sample: 'off' } }))
+      expect { approve(action) }.not_to change(Sample, :count)
+      expect(action.reload).to have_attributes(
+        status: 'failed', error: 'The agent token no longer allows make_sample: its approval is set to Off in the ' \
+                                 'token settings'
+      )
     end
 
     it 'fails when the token was revoked' do

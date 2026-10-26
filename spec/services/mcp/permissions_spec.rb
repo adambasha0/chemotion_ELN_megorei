@@ -80,6 +80,49 @@ RSpec.describe Mcp::Permissions do
     end
   end
 
+  describe '#approval_for' do
+    let(:create_samples) { Mcp::Tools::Write::CreateSamples }
+    let(:config) do
+      { 'access' => 'write', 'collections' => { 'mode' => 'all' }, 'write_mode' => 'propose',
+        'approval' => { 'tools' => { 'create_samples' => 'auto', 'update_sample' => 'off' } } }
+    end
+
+    it 'follows the per-tool choice' do
+      expect(permissions.approval_for(create_samples)).to eq :auto
+      expect(permissions.approval_for(Mcp::Tools::Write::UpdateSample)).to eq :off
+    end
+
+    it 'falls back to write_mode for a write tool without a choice' do
+      expect(permissions.approval_for(Mcp::Tools::Write::CreateReaction)).to eq :ask
+      direct = described_class.new(config.merge('write_mode' => 'direct'))
+      expect(direct.approval_for(Mcp::Tools::Write::CreateReaction)).to eq :auto
+    end
+
+    it 'proposes only the tools set to ask' do
+      config['approval']['tools']['create_samples'] = 'ask'
+      expect(permissions.proposes?(create_samples)).to be true
+      expect(permissions.proposes?(tool_class(read_only: false))).to be true
+      expect(permissions.proposes?(Mcp::Tools::Write::UpdateSample)).to be false
+    end
+
+    it 'neither offers nor allows a tool set to off' do
+      expect(permissions.tool_allowed?(Mcp::Tools::Write::UpdateSample)).to be false
+      expect(permissions.tool_allowed?(create_samples)).to be true
+    end
+
+    it 'runs read tools directly whatever the map says' do
+      expect(permissions.approval_for(tool_class(read_only: true))).to eq :auto
+    end
+
+    it 'keeps every write tool off for a read-only token' do
+      expect(described_class.new(config.merge('access' => 'read')).approval_for(create_samples)).to eq :off
+    end
+
+    it 'runs everything directly for a classic token' do
+      expect(described_class.unrestricted.approval_for(Mcp::Tools::Write::UpdateSample)).to eq :auto
+    end
+  end
+
   describe 'mode all' do
     it 'reads and writes own and shared collections, including All' do
       expect(permissions.collection_writable?(project)).to be true

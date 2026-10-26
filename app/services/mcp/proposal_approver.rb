@@ -19,6 +19,7 @@ module Mcp
       claim!
       @tool = Tools.find(@action.tool_name)
       @token = ApiToken.active.find_by(id: @action.api_token_id)
+      @permissions = Permissions.for_token(@token)
       problem = unavailable_reason
       problem ? @action.update!(status: 'failed', error: problem, review_state: 'accepted') : execute
       succeeded?
@@ -44,12 +45,20 @@ module Mcp
 
     def unavailable_reason
       return "The tool #{@action.tool_name} no longer exists" if @tool.nil?
+      return 'The agent token was revoked or has expired' if @token.nil?
 
-      'The agent token was revoked or has expired' if @token.nil?
+      turned_off_reason
+    end
+
+    # A token without write access fails in ToolCall like any refused call.
+    def turned_off_reason
+      return unless @permissions.write_allowed? && @permissions.approval_for(@tool) == :off
+
+      "The agent token no longer allows #{@action.tool_name}: its approval is set to Off in the token settings"
     end
 
     def execute
-      ToolCall.new(@tool, user: @user, permissions: Permissions.for_token(@token), session: @action.agent_session,
+      ToolCall.new(@tool, user: @user, permissions: @permissions, session: @action.agent_session,
                           api_token: @token)
               .execute(@action, @action.arguments, approved_by: @user)
     end

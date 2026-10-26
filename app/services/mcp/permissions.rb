@@ -27,18 +27,33 @@ module Mcp
       !restricted? || config['access'] == 'write'
     end
 
-    # Write tool calls become proposals the user approves; a classic token always writes directly.
+    # The token-wide default for write tools without a per-tool choice; a classic token always writes directly.
     def propose_mode?
       restricted? && config['write_mode'] == 'propose'
+    end
+
+    # Read tools always run; a write tool follows its per-tool choice (cf. ApprovalPolicy), else write_mode.
+    # A read-only agent gets :off for every write tool.
+    # @return [Symbol] :auto, :ask or :off
+    def approval_for(tool_class)
+      return :auto if tool_class.annotations&.dig(:readOnlyHint) == true || !restricted?
+      return :off unless write_allowed?
+
+      tool_choice(tool_class.tool_name) || (propose_mode? ? :ask : :auto)
+    end
+
+    # Whether a call of +tool_class+ becomes a proposal the user approves.
+    def proposes?(tool_class)
+      approval_for(tool_class) == :ask
     end
 
     def create_collections_allowed?
       !restricted? || (write_allowed? && config['can_create_collections'] == true)
     end
 
-    # Only tools that declare themselves read-only are offered to a read-only agent.
+    # A read-only agent is offered read tools only; a write tool set to off is neither offered nor run.
     def tool_allowed?(tool_class)
-      write_allowed? || tool_class.annotations&.dig(:readOnlyHint) == true
+      approval_for(tool_class) != :off
     end
 
     def collection_readable?(collection)
@@ -81,6 +96,13 @@ module Mcp
 
     def selected?
       config.dig('collections', 'mode') == 'selected'
+    end
+
+    # @return [Symbol, nil] the per-tool choice for +tool_name+, if the token sets one
+    def tool_choice(tool_name)
+      choices = config['approval'].is_a?(Hash) ? config['approval']['tools'] : nil
+      choice = choices[tool_name] if choices.is_a?(Hash)
+      choice.to_sym if ApprovalPolicy::CHOICES.include?(choice)
     end
 
     # @return [Hash{Integer => String}] collection id => 'read' or 'write', resolved once per instance
