@@ -181,6 +181,11 @@ module Chemotion
 
           present token, with: Entities::ApiTokenEntity, root: :token
         end
+
+        desc 'The write tools an AI agent token can set approval for (auto, ask or off), with the recommended choice'
+        get 'agent_tools' do
+          { tools: Mcp::ApprovalPolicy.catalog }
+        end
       end
 
       namespace :revoke_auth_token do

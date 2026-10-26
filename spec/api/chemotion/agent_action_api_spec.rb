@@ -326,6 +326,64 @@ describe Chemotion::AgentActionAPI do
       end
     end
 
+    describe 'POST /api/v1/agent_actions/:id/approve with always_allow' do
+      before do
+        allow(Mcp::ApprovalPolicy).to receive(:write_tool_names).and_return(%w[rename x])
+      end
+
+      def approve_always(proposal)
+        post "/api/v1/agent_actions/#{proposal.id}/approve", params: { always_allow: true }
+      end
+
+      it 'offers it on the pending proposal' do
+        get "/api/v1/agent_actions/#{propose('renamed').id}"
+        expect(json['agent_action']).to include('tool_title' => 'Rename', 'can_always_allow' => true)
+      end
+
+      it 'approves and sets the tool to auto on the token' do
+        approve_always(propose('renamed'))
+        expect([response.status, json['always_allowed'], sample.reload.name]).to eq [200, true, 'renamed']
+        expect(token.reload.agent_permissions).to include('write_mode' => 'propose',
+                                                          'approval' => { 'tools' => { 'rename' => 'auto' } })
+      end
+
+      it 'lets the next call run without approval' do
+        approve_always(propose('renamed'))
+        token.reload
+        propose('renamed again')
+        expect([AgentAction.last.status, sample.reload.name]).to eq ['succeeded', 'renamed again']
+      end
+
+      it 'keeps the other tool choices' do
+        token.update!(agent_permissions: config.merge(approval: { tools: { 'rename' => 'ask', 'x' => 'off' } }))
+        approve_always(propose('renamed'))
+        expect(token.reload.agent_permissions.dig('approval', 'tools')).to eq('rename' => 'auto', 'x' => 'off')
+      end
+
+      it 'changes nothing when the token may no longer write' do
+        proposal = propose('renamed')
+        token.update!(agent_permissions: config.merge(access: 'read'))
+        approve_always(proposal)
+        expect([response.status, proposal.reload.status, token.reload.agent_permissions['approval']])
+          .to eq [422, 'pending', nil]
+      end
+
+      it 'changes nothing when the token was revoked' do
+        proposal = propose('renamed')
+        token.revoke!
+        approve_always(proposal)
+        expect([response.status, json['error']])
+          .to eq [422, 'The agent token of this proposal was revoked or has expired']
+      end
+
+      it 'leaves the token alone for an expired proposal' do
+        proposal = propose('renamed')
+        proposal.update!(expires_at: 1.minute.ago)
+        approve_always(proposal)
+        expect([response.status, token.reload.agent_permissions['approval']]).to eq [422, nil]
+      end
+    end
+
     describe 'POST /api/v1/agent_actions/:id/reject' do
       it 'rejects the proposal with a reason' do
         post "/api/v1/agent_actions/#{propose('renamed').id}/reject", params: { reason: 'Wrong sample' }

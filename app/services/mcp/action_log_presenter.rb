@@ -19,6 +19,7 @@ module Mcp
       actions = actions.to_a
       @preview = preview
       resolve(actions.flat_map { |action| listed_changes(action) })
+      @proposal_tokens = proposal_tokens(actions)
       actions.map { |action| action_json(action) }
     end
 
@@ -68,7 +69,22 @@ module Mcp
         proposal_preview: preview, expires_at: action.expires_at,
         rejection_reason: action.rejection_reason, approved_by: action.approved_by&.name,
         approved_at: action.approved_at
-      }
+      }.merge(approval_json(action))
+    end
+
+    # A proposal says whether approving can also set its tool to auto on its token ("always allow").
+    def approval_json(action)
+      return {} unless action.proposal?
+
+      tool = Tools.find(action.tool_name)
+      token = @proposal_tokens[action.api_token_id]
+      allowable = tool && token&.agent_token? && Permissions.for_token(token).approval_for(tool) != :off
+      { tool_title: tool&.title, can_always_allow: allowable.present? }
+    end
+
+    def proposal_tokens(actions)
+      ids = actions.select(&:proposal?).filter_map(&:api_token_id).uniq
+      ids.empty? ? {} : ApiToken.active.where(id: ids, user_id: @user.id).index_by(&:id)
     end
 
     # An added_to_collection entry names the collection it was added to, and its label.

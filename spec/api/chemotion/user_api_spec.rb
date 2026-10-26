@@ -246,6 +246,27 @@ describe Chemotion::UserAPI do
       end
     end
 
+    describe 'GET /api/v1/users/auth_token/agent_tools' do
+      it 'lists every write tool with its title, summary and recommended approval' do
+        get '/api/v1/users/auth_token/agent_tools'
+        tools = JSON.parse(response.body)['tools'].index_by { |tool| tool['name'] }
+        expect(tools.keys).to match_array(Mcp::ApprovalPolicy.write_tool_names)
+        expect(tools['create_samples']).to include('title' => 'Create samples', 'recommended' => 'auto',
+                                                   'description' => start_with('Create 1 to'))
+        expect(tools['update_sample']).to include('recommended' => 'ask')
+      end
+
+      it 'recommends ask for a write tool it does not know' do
+        new_tool = Class.new(Mcp::Tool) do
+          tool 'brand_new', description: 'New. More.', input_schema: {}, read_only: false
+        end
+        allow(Mcp::Tools).to receive(:all).and_return([new_tool])
+        get '/api/v1/users/auth_token/agent_tools'
+        expect(JSON.parse(response.body)['tools'])
+          .to eq [{ 'name' => 'brand_new', 'title' => 'Brand new', 'description' => 'New.', 'recommended' => 'ask' }]
+      end
+    end
+
     describe 'GET /api/v1/users/current' do
       it 'lists each token with its agent permissions' do
         user.api_tokens.create!(name: 'classic')

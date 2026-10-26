@@ -35,6 +35,16 @@ module Chemotion
         'skipped'
       end
 
+      # The proposal's agent token, when its tool can be set to auto on it.
+      def always_allow_token!(action)
+        token = ApiToken.active.find_by(id: action.api_token_id, user_id: current_user.id)
+        error!('The agent token of this proposal was revoked or has expired', 422) unless token&.agent_token?
+        tool = Mcp::Tools.find(action.tool_name)
+        return token if tool && Mcp::Permissions.for_token(token).approval_for(tool) != :off
+
+        error!("The agent token does not allow #{action.tool_name}; change it in the token settings", 422)
+      end
+
       def approve_all!(session)
         stopped = false
         session.agent_actions.pending.order(:id).map do |action|
@@ -111,11 +121,17 @@ module Chemotion
         end
 
         desc 'Approve a proposal: run the proposed call now, under the agent token\'s current permissions'
+        params do
+          optional :always_allow, type: Boolean, default: false,
+                                  desc: 'Also let the agent token run this tool without approval from now on'
+        end
         post :approve do
           action = find_action!
+          token = always_allow_token!(action) if params[:always_allow]
           Mcp::ProposalApprover.new(action, current_user).call
+          Mcp::ApprovalPolicy.allow_always!(token, action.tool_name) if token
           status 200
-          { agent_action: presenter.action(action.reload) }
+          { agent_action: presenter.action(action.reload), always_allowed: token.present? }
         rescue Mcp::ProposalApprover::NotApprovable => e
           error!(e.message, 422)
         end
