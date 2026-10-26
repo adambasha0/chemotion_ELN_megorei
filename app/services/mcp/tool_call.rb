@@ -2,11 +2,14 @@
 
 module Mcp
   # Runs one tools/call and records it as an AgentAction. The action row exists before the tool runs, so every
-  # database change the tool makes carries the action's id in its Logidze meta.
+  # database change the tool makes carries the action's id in its Logidze meta. In propose mode a write tool only
+  # runs as a rolled-back preview and the action waits for the user's approval (cf. ProposalApprover).
   class ToolCall
     SUMMARY_BYTES = 4096
     # Read-only calls are the bulk of the log and their results can be fetched again, so they keep less.
     READ_SUMMARY_BYTES = 1024
+    PROPOSAL_MESSAGE = 'Nothing was written yet: the user has to approve this action in the ELN. Ids in the ' \
+                       'preview are not real. Call get_action_status with the action_id for the outcome.'
 
     # @param tool [Class<Mcp::Tool>]
     # @param session [AgentSession, nil]
@@ -23,11 +26,13 @@ module Mcp
     # @return [Hash] an MCP CallToolResult
     def perform(arguments)
       action = start(arguments)
+      return propose(action, arguments) if action.write? && @permissions.propose_mode? && allowed?
+
       execute(action, arguments)
     end
 
-    # Runs the call and records the outcome in +action+.
-    # @param approved_by [User, nil] the user who approved the call, recorded in the Logidze meta
+    # Runs the call for real and records the outcome in +action+: a new call, or a proposal the user approved.
+    # @param approved_by [User, nil] the approving user, recorded in the Logidze meta
     def execute(action, arguments, approved_by: nil)
       @approved_by = approved_by
       started = clock
@@ -41,6 +46,47 @@ module Mcp
 
     def clock
       (Process.clock_gettime(Process::CLOCK_MONOTONIC) * 1000).round
+    end
+
+    def propose(action, arguments)
+      started = clock
+      result, error, changes = preview(@tool.new(user: @user, permissions: @permissions), action, arguments)
+      return failed_preview(action, error, clock - started) if error
+
+      preview = { 'result' => summary(result), 'changes' => changes }
+      action.update!(status: 'pending', review_state: 'unreviewed', proposal_preview: preview,
+                     expires_at: AgentAction::PROPOSAL_LIFETIME.from_now, duration_ms: clock - started)
+      tool_result({ status: 'pending_approval', action_id: action.id, preview: preview, review_url: review_url(action),
+                    message: PROPOSAL_MESSAGE })
+    end
+
+    # A preview that fails is recorded as an ordinary failed call; nothing waits for approval.
+    def failed_preview(action, error, duration_ms)
+      finish(action, [], nil, error, duration_ms)
+      tool_error(error)
+    end
+
+    # Runs the tool in a transaction that is always rolled back; labels are read while its records still exist.
+    def preview(instance, action, arguments)
+      outcome = nil
+      ActiveRecord::Base.transaction(requires_new: true) do
+        result, error = run(instance, action, arguments)
+        changes = error ? [] : ActionLogPresenter.new(@user).change_entries(merge_changes(instance.changes))
+        outcome = [result, error, changes.as_json]
+        raise ActiveRecord::Rollback
+      end
+      forget_rolled_back_state
+      outcome
+    end
+
+    # Drops in-memory state the preview changed, e.g. the user's short label counters.
+    def forget_rolled_back_state
+      @user.reload
+      @api_token&.reload
+    end
+
+    def review_url(action)
+      "#{Rails.application.config.root_url.to_s.chomp('/')}/mydb?agent_action=#{action.id}"
     end
 
     def start(arguments)

@@ -45,4 +45,22 @@ RSpec.describe AgentAction do
     record = action
     expect(user.agent_actions).to eq [record]
   end
+
+  describe 'a proposal' do
+    it 'is pending until it expires' do
+      expect(action(status: 'pending', expires_at: 1.minute.from_now))
+        .to have_attributes(proposal?: true, expired?: false)
+    end
+
+    it 'counts as expired once past expires_at' do
+      expect(action(status: 'pending', expires_at: 1.minute.ago)).to be_expired
+    end
+
+    it 'is marked expired by expire_stale!' do
+      stale = action(status: 'pending', expires_at: 1.minute.ago)
+      fresh = action(status: 'pending', expires_at: 1.minute.from_now)
+      described_class.expire_stale!
+      expect([stale.reload.status, fresh.reload.status]).to eq %w[expired pending]
+    end
+  end
 end

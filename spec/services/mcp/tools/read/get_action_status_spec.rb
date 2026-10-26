@@ -1,0 +1,42 @@
+# frozen_string_literal: true
+
+require 'rails_helper'
+
+RSpec.describe Mcp::Tools::Read::GetActionStatus do
+  include_context 'with mcp read tools'
+
+  def action(**attributes)
+    AgentAction.create!({ user: user, tool_name: 'create_sample', write: true, status: 'succeeded' }.merge(attributes))
+  end
+
+  it 'returns the outcome of a succeeded action' do
+    created = { 'type' => 'Sample', 'id' => 7, 'action' => 'created' }
+    record = action(result_summary: { 'id' => 7 }, record_changes: [created], approved_at: Time.current)
+    expect(tool_data('get_action_status', 'action_id' => record.id)).to include(
+      action_id: record.id, tool_name: 'create_sample', status: 'succeeded', review_state: 'unreviewed',
+      result: { id: 7 }, changes: [{ type: 'Sample', id: 7, action: 'created' }], approved_at: be_present
+    )
+  end
+
+  it 'reports a pending proposal without a result' do
+    record = action(status: 'pending', expires_at: 1.day.from_now, result_summary: { 'id' => 7 })
+    data = tool_data('get_action_status', 'action_id' => record.id)
+    expect(data.slice(:status, :result, :changes)).to eq(status: 'pending')
+  end
+
+  it 'reports the reason of a rejection' do
+    record = action(status: 'rejected', rejection_reason: 'Wrong sample', review_state: 'accepted')
+    expect(tool_data('get_action_status', 'action_id' => record.id))
+      .to include(status: 'rejected', rejection_reason: 'Wrong sample')
+  end
+
+  it 'expires a stale proposal' do
+    record = action(status: 'pending', expires_at: 1.minute.ago)
+    expect(tool_data('get_action_status', 'action_id' => record.id)).to include(status: 'expired')
+  end
+
+  it "hides another user's action" do
+    record = action(user: other_user)
+    expect(tool_error('get_action_status', 'action_id' => record.id)).to eq "Action #{record.id} not found"
+  end
+end
