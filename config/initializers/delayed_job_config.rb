@@ -92,6 +92,9 @@ Rails.application.config.after_initialize do
     # Daily unless CRON_CONFIG_AGENT_ACTION_RETENTION says otherwise; only with MCP_READ_LOG_RETENTION_DAYS > 0.
     { job_class: AgentActionRetentionJob, enabled: AgentActionRetentionJob.enabled? && :default,
       cron_variable: 'CRON_CONFIG_AGENT_ACTION_RETENTION', default_cron: "#{rand(0..59)} #{rand(1..5)} * * *" },
+    # Daily: deletes MCP uploads no tool linked within 8 days.
+    { job_class: McpStagedUploadCleanupJob, enabled: :default,
+      cron_variable: 'CRON_CONFIG_MCP_UPLOAD_CLEANUP', default_cron: "#{rand(0..59)} #{rand(1..5)} * * *" },
   ]
 
   # Delete all recurring jobs. Scoped to cron IS NOT NULL: InitCronJobsJob sets `cron:` only

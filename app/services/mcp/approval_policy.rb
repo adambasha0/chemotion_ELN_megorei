@@ -17,6 +17,8 @@ module Mcp
       'create_variation_screen' => 'ask',
       'add_elements_to_collection' => 'ask',
       'add_comment' => 'auto',
+      'request_upload' => 'auto',
+      'create_analysis' => 'auto',
     }.freeze
     SUMMARY_LENGTH = 160
 

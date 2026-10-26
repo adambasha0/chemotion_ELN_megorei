@@ -7,6 +7,8 @@ module Mcp
     class Conflict < StandardError; end
     class Skipped < StandardError; end
 
+    include AnalysisFileRevert
+
     # Records without history that are not elements: reverting their creation deletes them.
     STANDALONE = [Collection, Comment].freeze
 
@@ -61,6 +63,8 @@ module Mcp
     end
 
     def record_class(type)
+      return Attachment if type == 'Attachment'
+
       (STANDALONE + API::ELEMENT_CLASS.values).find { |klass| klass.name == type } ||
         (VersionRevertPolicy::OWNING_ELEMENTS.key?(type) ? type.constantize : nil)
     end
@@ -117,6 +121,8 @@ module Mcp
     end
 
     def revert_created(record)
+      return revert_created_analysis_file(record) if analysis_file_record?(record)
+
       raise Skipped, 'Already deleted' if record.try(:deleted_at).present?
       raise Skipped, "Reverting a created #{record.class.name} is not supported" unless element?(record)
       raise Conflict, 'You may not delete it' unless ElementPolicy.new(@user, record).destroy?
