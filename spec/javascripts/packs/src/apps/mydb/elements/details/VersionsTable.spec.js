@@ -113,4 +113,67 @@ describe('VersionsTable', () => {
       expect(fetchChemical.calledWith(reloaded)).toBe(true);
     });
   });
+
+  describe('AI agent changes only', () => {
+    const flush = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+    const result = (elements, page = 1, pages = 1) => ({
+      elements, page, pages, perPage: 10, totalElements: elements.length,
+    });
+    const agentVersion = { id: 4, source: 'mcp', changes: [] };
+
+    const mountTable = async (fetchStub) => {
+      const wrapper = shallow(
+        <VersionsTable type="samples" id={1} element={{}} parent={{}} isEdited={false} />
+      );
+      await flush();
+      wrapper.update();
+      expect(fetchStub.called).toBe(true);
+      return wrapper;
+    };
+
+    it('asks the server to filter the whole history and starts again at the newest page', async () => {
+      const fetchStub = sinon.stub(VersionsFetcher, 'fetch');
+      fetchStub.resolves(result([{ id: 9, changes: [] }], 3, 5));
+      const wrapper = await mountTable(fetchStub);
+      fetchStub.resolves(result([agentVersion], 1, 2));
+
+      wrapper.find('#versions-agent-only').simulate('change', { target: { checked: true } });
+      await flush();
+      wrapper.update();
+
+      expect(fetchStub.lastCall.args[0]).toMatchObject({ page: 1, agentOnly: true });
+      expect(wrapper.find('AgGridReact').prop('rowData')).toEqual([agentVersion]);
+      expect(wrapper.state()).toMatchObject({ page: 1, pages: 2 });
+    });
+
+    it('keeps the table, with a note, when the history has no AI agent changes', async () => {
+      const fetchStub = sinon.stub(VersionsFetcher, 'fetch').resolves(result([{ id: 9, changes: [] }]));
+      const wrapper = await mountTable(fetchStub);
+      fetchStub.resolves(result([]));
+
+      wrapper.find('#versions-agent-only').simulate('change', { target: { checked: true } });
+      await flush();
+      wrapper.update();
+
+      expect(wrapper.find('AgGridReact').prop('rowData')).toEqual([]);
+      expect(wrapper.find('AgGridReact').prop('overlayNoRowsTemplate')).toEqual('No AI agent changes in this history.');
+    });
+
+    it('ignores an answer that arrives after a newer request', async () => {
+      const fetchStub = sinon.stub(VersionsFetcher, 'fetch').resolves(result([{ id: 9, changes: [] }]));
+      const wrapper = await mountTable(fetchStub);
+      let answerSlow;
+      fetchStub.onCall(1).returns(new Promise((resolve) => { answerSlow = resolve; }));
+      fetchStub.onCall(2).resolves(result([agentVersion]));
+
+      wrapper.find('#versions-agent-only').simulate('change', { target: { checked: true } });
+      wrapper.find('#versions-agent-only').simulate('change', { target: { checked: false } });
+      await flush();
+      answerSlow(result([{ id: 1, changes: [] }]));
+      await flush();
+      wrapper.update();
+
+      expect(wrapper.find('AgGridReact').prop('rowData')).toEqual([agentVersion]);
+    });
+  });
 });

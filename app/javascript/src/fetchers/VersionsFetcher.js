@@ -3,13 +3,16 @@ import HistoryVersion from 'src/models/HistoryVersion';
 
 export default class VersionsFetcher {
   static fetch({
-    type, id, page, perPage
+    type, id, page, perPage, agentOnly = false
   }) {
     const url = new URL(`${window.location.origin}/api/v1/versions/${type}/${id}`);
-    url.search = new URLSearchParams({
+    const params = new URLSearchParams({
       page: page || 1,
       per_page: perPage || 10,
     });
+    // The server filters before paginating, so pages and totals cover the whole history.
+    if (agentOnly) params.set('agent_only', 'true');
+    url.search = params;
 
     return ApiClient.getJson(url.href, {
       handleResponseSuccess: (response) => response.json()
