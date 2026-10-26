@@ -4,6 +4,8 @@ Rails.application.routes.draw do
   # MCP file transfer by signed URL, ahead of the Grape mount; plain Rack so file bodies skip parameter parsing.
   match '/api/v1/mcp/uploads/:token', via: %i[put post], constraints: { token: /[A-Za-z0-9_-]+/ },
                                       to: ->(env) { Mcp::Tools::Files::UploadEndpoint.call(env) }
+  get '/api/v1/mcp/files/:token', constraints: { token: /[A-Za-z0-9_-]+/ },
+                                  to: ->(env) { Mcp::Tools::Files::DownloadEndpoint.call(env) }
 
   post '/graphql', to: 'graphql#execute' unless Rails.env.production?
   post '/csp-violation-report', to: 'csp_reports#create'
