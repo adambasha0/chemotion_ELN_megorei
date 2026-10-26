@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_26_150000) do
+ActiveRecord::Schema[7.2].define(version: 2026_10_27_130000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -460,6 +460,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_26_150000) do
     t.datetime "deleted_at", precision: nil
     t.text "plain_text_content"
     t.jsonb "log_data"
+    t.index "translate(lower((COALESCE(name, ''::character varying))::text), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_containers_on_name_fold_trgm", using: :gin
+    t.index "translate(lower(COALESCE((extended_metadata -> 'content'::text), ''::text)), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_containers_on_content_fold_trgm", using: :gin
+    t.index "translate(lower(COALESCE(description, ''::text)), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_containers_on_description_fold_trgm", using: :gin
     t.index ["containable_type", "containable_id"], name: "index_containers_on_containable"
     t.index ["parent_id"], name: "index_containers_on_parent_id", where: "(deleted_at IS NULL)"
   end
@@ -1246,6 +1249,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_26_150000) do
     t.string "ph_operator", default: "=", null: false
     t.float "ph_value"
     t.string "concentration_mode", default: "solvents_only", null: false
+    t.index "translate(lower((COALESCE(conditions, ''::character varying))::text), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_reactions_on_conditions_fold_trgm", using: :gin
+    t.index "translate(lower((COALESCE(name, ''::character varying))::text), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_reactions_on_name_fold_trgm", using: :gin
+    t.index "translate(lower(COALESCE(description, ''::text)), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_reactions_on_description_fold_trgm", using: :gin
+    t.index "translate(lower(COALESCE(observation, ''::text)), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_reactions_on_observation_fold_trgm", using: :gin
     t.index ["deleted_at"], name: "index_reactions_on_deleted_at"
     t.index ["rinchi_short_key"], name: "index_reactions_on_rinchi_short_key", order: :desc
     t.index ["rinchi_web_key"], name: "index_reactions_on_rinchi_web_key"
@@ -1396,6 +1403,8 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_26_150000) do
     t.jsonb "body"
     t.jsonb "log_data"
     t.string "short_label"
+    t.index "translate(lower((COALESCE(name, ''::character varying))::text), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_research_plans_on_name_fold_trgm", using: :gin
+    t.index "translate(lower(COALESCE((body)::text, ''::text)), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_research_plans_on_body_fold_trgm", using: :gin
   end
 
   create_table "research_plans_screens", force: :cascade do |t|
@@ -1487,6 +1496,10 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_26_150000) do
     t.string "sample_type", default: "Micromolecule"
     t.jsonb "sample_details"
     t.jsonb "log_data"
+    t.index "translate(lower((COALESCE(external_label, ''::character varying))::text), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_samples_on_external_label_fold_trgm", using: :gin
+    t.index "translate(lower((COALESCE(location, ''::character varying))::text), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_samples_on_location_fold_trgm", using: :gin
+    t.index "translate(lower((COALESCE(name, ''::character varying))::text), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_samples_on_name_fold_trgm", using: :gin
+    t.index "translate(lower(COALESCE(description, ''::text)), 'àáâãäåāăąçćčďèéêëēěęğìíîïīıłñńňòóôõöøōőřśşšßťùúûüūůűýÿźżž'::text, 'aaaaaaaaacccdeeeeeeegiiiiiilnnnoooooooorsssstuuuuuuuyyzzz'::text) gin_trgm_ops", name: "index_samples_on_description_fold_trgm", using: :gin
     t.index ["ancestry"], name: "index_samples_on_ancestry", opclass: :varchar_pattern_ops, where: "(deleted_at IS NULL)"
     t.index ["deleted_at"], name: "index_samples_on_deleted_at"
     t.index ["identifier"], name: "index_samples_on_identifier"
