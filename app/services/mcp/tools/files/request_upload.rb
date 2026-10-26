@@ -11,11 +11,13 @@ module Mcp
 
         tool 'request_upload',
              description: <<~TEXT.squish,
-               Step 1 of putting a file (NMR, MS or IR raw data, PDF, image...) into an analysis. Returns an
+               Step 1 of putting a file (NMR, MS or IR raw data, PDF, image...) into an analysis, or of importing
+               a sample list (SDF, CSV, XLSX) with preview_import and import_samples. Returns an
                upload_id and a one-time upload_url valid for 15 minutes. Step 2: send the file bytes with HTTP PUT to
                upload_url as the raw request body (curl example in the result; no Authorization header needed, the
                URL is the credential), or as multipart form field "file" with POST. Step 3: pass the upload_id in
-               attachments of create_analysis or attach_files. Until then the file is not visible anywhere in the
+               attachments of create_analysis or attach_files, or as upload_id of preview_import and
+               import_samples. Until then the file is not visible anywhere in the
                ELN; unused uploads are deleted after 8 days. Clients that cannot make HTTP requests can instead pass
                small text files (at most 256 KB) as inline_files to those tools. One call per file.
              TEXT
@@ -66,7 +68,8 @@ module Mcp
             expires_at: expires_at.iso8601, filename: filename,
             curl: "curl -sS -X PUT -H 'Content-Type: application/octet-stream' " \
                   "--data-binary @#{Shellwords.escape(filename)} '#{url}'",
-            next_step: 'Upload the file once, then pass upload_id in attachments of create_analysis or attach_files.'
+            next_step: 'Upload the file once, then pass upload_id in attachments of create_analysis or attach_files, ' \
+                       'or to preview_import and import_samples.'
           }
         end
       end
