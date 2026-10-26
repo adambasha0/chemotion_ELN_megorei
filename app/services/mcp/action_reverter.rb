@@ -215,12 +215,15 @@ module Mcp
     end
 
     def own_action_ids
-      @own_action_ids ||= if @action.agent_session_id
-                            AgentAction.where(agent_session_id: @action.agent_session_id)
-                                       .where(id: @action.id..).pluck(:id)
-                          else
-                            [@action.id]
-                          end
+      @own_action_ids ||= own_actions.where(id: @action.id..).pluck(:id)
+    end
+
+    # The action's session; a client that keeps no session is grouped by its token instead.
+    def own_actions
+      return AgentAction.where(agent_session_id: @action.agent_session_id) if @action.agent_session_id
+      return AgentAction.where(id: @action.id) unless @action.api_token_id
+
+      AgentAction.where(api_token_id: @action.api_token_id, agent_session_id: nil)
     end
 
     def later_actions_message(history, first)

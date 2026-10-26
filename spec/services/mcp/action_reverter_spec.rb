@@ -162,6 +162,34 @@ RSpec.describe Mcp::ActionReverter do
       end
     end
 
+    context 'when the client keeps no session' do
+      let(:token) { user.api_tokens.create!(name: 'agent') }
+
+      def call_without_session(arguments, as: token)
+        Mcp::Server.new(user: user, api_token: as)
+                   .handle('jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+                           'params' => { 'name' => 'update_sample', 'arguments' => arguments })
+        AgentAction.order(:id).last
+      end
+
+      it 'reverts newest first across the actions of the same token' do
+        first = call_without_session('id' => sample.id, 'name' => 'first')
+        second = call_without_session('id' => sample.id, 'name' => 'second')
+
+        [second, first].each { |each_action| revert(each_action) }
+
+        expect([sample.reload.name, second.reload.review_state, first.reload.review_state])
+          .to eq %w[original reverted reverted]
+      end
+
+      it 'treats a change through another token as a conflict' do
+        first = call_without_session('id' => sample.id, 'name' => 'first')
+        call_without_session({ 'id' => sample.id, 'name' => 'other' }, as: user.api_tokens.create!(name: 'other'))
+
+        expect(revert(first).first).to include('outcome' => 'conflict')
+      end
+    end
+
     it 'treats a change by an agent of another session as a conflict' do
       action
       Mcp::Server.new(user: user, session: AgentSession.create!(user: user))
