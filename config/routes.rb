@@ -70,6 +70,8 @@ Rails.application.routes.draw do
     get 'radar/export', to: 'radar#export'
 
     # OAuth 2.1 authorization server for the MCP endpoint (cf. Oauth::Metadata)
+    get 'authorize', to: 'authorizations#new'
+    post 'authorize', to: 'authorizations#create'
     post 'token', to: 'tokens#create'
     post 'revoke', to: 'tokens#revoke'
     post 'register', to: 'registrations#create'
