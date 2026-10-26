@@ -89,6 +89,13 @@ export default class AgentActionsFetcher {
       .then((json) => json.agent_action);
   }
 
+  // Approves and lets the proposal's agent token run this tool without approval from now on.
+  // Resolves { action, alwaysAllowed }.
+  static approveAlways(id) {
+    return request(ApiClient.postJson, `/agent_actions/${id}/approve`, { body: { always_allow: true } })
+      .then((json) => ({ action: json.agent_action, alwaysAllowed: Boolean(json.always_allowed) }));
+  }
+
   static reject(id, reason = '') {
     const body = reason && reason.trim() ? { reason: reason.trim() } : null;
     return request(ApiClient.postJson, `/agent_actions/${id}/reject`, { body })

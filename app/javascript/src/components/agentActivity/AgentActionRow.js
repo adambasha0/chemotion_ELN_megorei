@@ -48,6 +48,8 @@ export const actionShape = PropTypes.shape({
   proposal_preview: jsonShape,
   expires_at: PropTypes.string,
   rejection_reason: PropTypes.string,
+  tool_title: PropTypes.string,
+  can_always_allow: PropTypes.bool,
 });
 
 export const StatusIcon = ({ status }) => {

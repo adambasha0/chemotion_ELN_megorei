@@ -125,6 +125,44 @@ describe('ProposalCard', () => {
 
     expect(wrapper.find('.agent-action__details-title').at(1).text()).toEqual('Preview (nothing saved yet)');
   });
+
+  describe('Always allow', () => {
+    const allowable = (overrides = {}) => proposal({ tool_title: 'Create samples', can_always_allow: true, ...overrides });
+    const mountWith = (action, onAlwaysAllow) => mount(React.createElement(ProposalCard, {
+      action, onApprove: sinon.spy(), onAlwaysAllow, onReject: sinon.spy(), onOpenElement: sinon.spy(),
+    }));
+    const alwaysButton = (wrapper) => wrapper.find('button.agent-proposal__always');
+
+    it('is offered only when the token can still be set to auto', () => {
+      expect(alwaysButton(mountWith(allowable(), sinon.spy())).text()).toEqual('Always allow Create samples');
+      expect(alwaysButton(mountWith(allowable({ can_always_allow: false }), sinon.spy()))).toHaveLength(0);
+      expect(alwaysButton(mountWith(allowable(), null))).toHaveLength(0);
+      expect(alwaysButton(mountWith(allowable({ status: 'succeeded' }), sinon.spy()))).toHaveLength(0);
+    });
+
+    it('approves through onAlwaysAllow and then says where to change it', async () => {
+      const action = allowable();
+      const onAlwaysAllow = sinon.stub().resolves(true);
+      const wrapper = mountWith(action, onAlwaysAllow);
+
+      alwaysButton(wrapper).simulate('click');
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      wrapper.setProps({ action: { ...action, status: 'succeeded', can_always_allow: undefined } });
+      wrapper.update();
+
+      expect(onAlwaysAllow.calledOnceWith(action)).toBe(true);
+      expect(wrapper.text()).toContain('Create samples now runs without asking.');
+      expect(slotButtons(wrapper)).toEqual([]);
+    });
+
+    it('says nothing when the server did not set it', async () => {
+      const wrapper = mountWith(allowable(), sinon.stub().resolves(undefined));
+      alwaysButton(wrapper).simulate('click');
+      await new Promise((resolve) => { setTimeout(resolve, 0); });
+      wrapper.update();
+      expect(wrapper.text()).not.toContain('now runs without asking');
+    });
+  });
 });
 
 describe('ProposalCard with a list preview', () => {

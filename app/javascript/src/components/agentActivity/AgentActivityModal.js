@@ -146,6 +146,16 @@ const AgentActivityModal = ({ onNavigate }) => {
     true,
   );
 
+  // Resolves whether the tool now runs without approval, for the card to say so.
+  const approveAlways = (action) => run(
+    AgentActionsFetcher.approveAlways(action.id).then(({ action: updated, alwaysAllowed }) => {
+      updateActions([updated]);
+      return alwaysAllowed;
+    }),
+    'Could not approve the proposal',
+    true,
+  );
+
   const answerReject = (confirmed, reason) => {
     const action = rejecting;
     setRejecting(null);
@@ -277,6 +287,7 @@ const AgentActivityModal = ({ onNavigate }) => {
         highlighted
         busy={busy}
         onApprove={approve}
+        onAlwaysAllow={approveAlways}
         onReject={setRejecting}
         onOpenElement={openElement}
       />
@@ -374,6 +385,7 @@ const AgentActivityModal = ({ onNavigate }) => {
               sessions={pending.data.sessions}
               busy={busy}
               onApprove={approve}
+              onAlwaysAllow={approveAlways}
               onReject={setRejecting}
               onApproveAll={setApproveAllRequest}
               onOpenElement={openElement}

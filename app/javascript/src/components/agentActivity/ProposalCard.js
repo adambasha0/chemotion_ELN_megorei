@@ -110,9 +110,11 @@ const DECIDED_BADGES = {
 };
 
 const ProposalCard = ({
-  action, highlighted, busy, onApprove, onReject, onOpenElement,
+  action, highlighted, busy, onApprove, onAlwaysAllow, onReject, onOpenElement,
 }) => {
   const [expanded, setExpanded] = useState(highlighted);
+  // The tool title once "Always allow" took effect; the decided action no longer carries it.
+  const [allowedTool, setAllowedTool] = useState(null);
   const [wantsAll, setWantsAll] = useState(false);
   const detail = useActionDetail(action, expanded || wantsAll);
   const showAll = () => {
@@ -122,6 +124,10 @@ const ProposalCard = ({
   const expired = isExpired(action);
   const open = canDecide(action);
   const decided = DECIDED_BADGES[action.status];
+  const toolTitle = action.tool_title || action.tool_name;
+  const alwaysAllow = () => Promise.resolve(onAlwaysAllow(action)).then((allowed) => {
+    if (allowed) setAllowedTool(toolTitle);
+  });
 
   let state = <span className="small text-body-secondary">{expiryText(action)}</span>;
   if (decided) {
@@ -146,6 +152,18 @@ const ProposalCard = ({
         </span>
         <span className="agent-action__tool">{action.tool_name}</span>
         <span className="agent-action__controls">
+          {open && onAlwaysAllow && action.can_always_allow && (
+            <Button
+              size="sm"
+              variant="link"
+              className="agent-proposal__always"
+              disabled={busy}
+              title={`Approve, and let this agent use ${toolTitle} without asking from now on`}
+              onClick={alwaysAllow}
+            >
+              {`Always allow ${toolTitle}`}
+            </Button>
+          )}
           <span className="agent-action__state" title={action.expires_at ? formatTime(action.expires_at) : undefined}>
             {state}
           </span>
@@ -176,6 +194,12 @@ const ProposalCard = ({
           <i className={`fa fa-angle-${expanded ? 'up' : 'down'} ms-1`} />
         </Button>
       </div>
+        {allowedTool && (
+          <div className="agent-action__summary small text-body-secondary">
+            {`${allowedTool} now runs without asking. You can change this in the token's permissions `
+              + 'in your account settings.'}
+          </div>
+        )}
       <DetailState detail={detail} expanded={expanded} />
     </div>
   );
@@ -186,6 +210,7 @@ ProposalCard.propTypes = {
   highlighted: PropTypes.bool,
   busy: PropTypes.bool,
   onApprove: PropTypes.func.isRequired,
+  onAlwaysAllow: PropTypes.func,
   onReject: PropTypes.func.isRequired,
   onOpenElement: PropTypes.func.isRequired,
 };
@@ -193,6 +218,7 @@ ProposalCard.propTypes = {
 ProposalCard.defaultProps = {
   highlighted: false,
   busy: false,
+  onAlwaysAllow: null,
 };
 
 export default ProposalCard;

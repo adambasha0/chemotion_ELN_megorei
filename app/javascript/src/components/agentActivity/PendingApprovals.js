@@ -8,7 +8,7 @@ import { canDecide, groupBySession, isExpired } from 'src/components/agentActivi
 
 // Proposals of propose-mode tokens, grouped by session, above the activity log.
 const PendingApprovals = ({
-  actions, sessions, busy, onApprove, onReject, onApproveAll, onOpenElement,
+  actions, sessions, busy, onApprove, onAlwaysAllow, onReject, onApproveAll, onOpenElement,
 }) => {
   const open = actions.filter((action) => canDecide(action)).length;
   const onlyExpired = actions.length > 0 && actions.every((action) => isExpired(action));
@@ -41,6 +41,7 @@ const PendingApprovals = ({
                 action={action}
                 busy={busy}
                 onApprove={onApprove}
+                onAlwaysAllow={onAlwaysAllow}
                 onReject={onReject}
                 onOpenElement={onOpenElement}
               />
@@ -57,9 +58,14 @@ PendingApprovals.propTypes = {
   sessions: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.string })).isRequired,
   busy: PropTypes.bool.isRequired,
   onApprove: PropTypes.func.isRequired,
+  onAlwaysAllow: PropTypes.func,
   onReject: PropTypes.func.isRequired,
   onApproveAll: PropTypes.func.isRequired,
   onOpenElement: PropTypes.func.isRequired,
+};
+
+PendingApprovals.defaultProps = {
+  onAlwaysAllow: null,
 };
 
 export default PendingApprovals;
