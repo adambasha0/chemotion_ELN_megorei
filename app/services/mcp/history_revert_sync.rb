@@ -34,13 +34,23 @@ module Mcp
     end
 
     # Whether the revert left a column the action wrote at the action's value or at the value before it, so a
-    # revert of a later change of the same column leaves earlier actions alone.
+    # revert of a later change of the same column leaves earlier actions alone. A record the action created counts
+    # when the revert deleted or restored it (an analysis or dataset).
     def touched?(action)
-      updated_changes(action).any? do |change|
+      action.record_changes.any? do |change|
         names = @fields[[change['type'], change['id']]]
-        state = names.any? && record_state(action, change)
-        state && names.any? { |name| touched_column?(state, name) }
+        next false if names.empty?
+
+        case change['action']
+        when 'created' then names.include?('deleted_at')
+        when 'updated' then touched_columns?(action, change, names)
+        end
       end
+    end
+
+    def touched_columns?(action, change, names)
+      state = record_state(action, change)
+      state && names.any? { |name| touched_column?(state, name) }
     end
 
     # A field not named after a column (cf. the History serializers' field definitions) counts as touching.
@@ -71,10 +81,6 @@ module Mcp
       return 'partially_reverted' if states.any? { |state| state != :applied }
 
       action.reviewed_at ? 'accepted' : 'unreviewed'
-    end
-
-    def updated_changes(action)
-      action.record_changes.select { |change| change['action'] == 'updated' }
     end
 
     # @return [Symbol, nil] :reverted, :partial or :applied; nil when it cannot be told

@@ -21,6 +21,7 @@ RSpec.describe Mcp::HistoryRevertSync do
   end
 
   before do
+    allow(Mcp::Tools).to receive(:find).and_call_original
     allow(Mcp::Tools).to receive(:find).with('edit_sample').and_return(edit_tool)
   end
 
@@ -102,5 +103,44 @@ RSpec.describe Mcp::HistoryRevertSync do
     changes = [{ 'klass_name' => 'Sample', 'db_id' => other.id, 'fields' => [{ 'name' => 'name', 'value' => 'x' }] }]
     described_class.call(changes, user)
     expect(action.reload.review_state).to eq 'unreviewed'
+  end
+
+  describe 'an analysis the agent created' do
+    let(:analysis_action) do
+      Mcp::Server.new(user: user, session: session)
+                 .handle('jsonrpc' => '2.0', 'id' => 1, 'method' => 'tools/call',
+                         'params' => { 'name' => 'create_analysis',
+                                       'arguments' => { 'id' => sample.id, 'kind' => '1H NMR',
+                                                        'inline_files' => [{ 'filename' => 'a.csv',
+                                                                             'content_text' => "1,2\n" }] } })
+      AgentAction.order(:id).last
+    end
+
+    def container_revert(deleted_at)
+      changes = analysis_action.record_changes.select { |change| change['type'] == 'Container' }.map do |change|
+        { 'klass_name' => 'Container', 'db_id' => change['id'],
+          'fields' => [{ 'name' => 'deleted_at', 'value' => deleted_at }] }
+      end
+      Versioning::Reverter.call(changes)
+      described_class.call(changes, user)
+    end
+
+    it 'recomputes the state when the History restores the analysis an agent revert deleted' do
+      Mcp::ActionReverter.new(analysis_action, user).call
+      expect(analysis_action.reload.review_state).to eq 'reverted'
+
+      container_revert(nil)
+
+      expect(analysis_action.reload).to have_attributes(
+        review_state: 'partially_reverted', revert_report: include(include('via' => 'history')),
+      )
+    end
+
+    it 'marks the action partially reverted when the History deletes its analysis' do
+      analysis_action
+      container_revert(Time.current.iso8601)
+
+      expect(analysis_action.reload.review_state).to eq 'partially_reverted'
+    end
   end
 end
