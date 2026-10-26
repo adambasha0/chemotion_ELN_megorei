@@ -6,7 +6,7 @@ module Mcp
     module Write
       ALL = [
         CreateCollection, CreateSamples, UpdateSample, CreateReaction, UpdateReaction, CreateResearchPlan,
-        AddElementsToCollection, CalculateStoichiometry, ScaleReaction
+        AddElementsToCollection, CalculateStoichiometry, ScaleReaction, AddComment
       ].freeze
     end
   end

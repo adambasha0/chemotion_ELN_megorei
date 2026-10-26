@@ -55,7 +55,17 @@ RSpec.describe Mcp::ActionReverter do
   end
 
   before do
-    tools = [update_tool, create_tool, collection_tool, add_tool]
+    comment_tool = Class.new(Mcp::Tool) do
+      tool 'add_comment', description: 'Comment', read_only: false, input_schema: {}
+
+      def call(arguments)
+        comment = Comment.create!(commentable: Sample.find(arguments['id']), section: 'sample_header',
+                                  content: 'check this', created_by: user.id)
+        changed!(comment, :created)
+        {}
+      end
+    end
+    tools = [update_tool, create_tool, collection_tool, add_tool, comment_tool]
     allow(Mcp::Tools).to receive(:find) { |name| tools.find { |tool| tool.tool_name == name } }
   end
 
@@ -190,6 +200,32 @@ RSpec.describe Mcp::ActionReverter do
       create(:reaction, collections: [collection]).reactions_samples
                                                   .create!(sample: created, type: 'ReactionsReactantSample')
       expect(revert(action).first).to include('outcome' => 'conflict', 'message' => 'It is used in a reaction')
+    end
+  end
+
+  describe 'a created comment' do
+    let(:action) { call_tool('add_comment', 'id' => sample.id) }
+    let(:comment) { Comment.find(action.record_changes.first['id']) }
+
+    it 'deletes it' do
+      comment
+      expect(revert(action)).to eq [
+        { 'type' => 'Comment', 'id' => comment.id, 'action' => 'created', 'outcome' => 'reverted', 'message' => nil },
+      ]
+      expect(Comment.exists?(comment.id)).to be false
+    end
+
+    it 'keeps a comment edited since, as a conflict' do
+      comment.update!(content: 'edited', updated_at: 1.hour.from_now)
+
+      expect(revert(action).first).to include('outcome' => 'conflict', 'message' => include('changed after'))
+      expect(Comment.exists?(comment.id)).to be true
+    end
+
+    it 'skips a comment that is already gone' do
+      comment.destroy!
+
+      expect(revert(action).first).to include('outcome' => 'skipped', 'message' => 'The comment no longer exists')
     end
   end
 

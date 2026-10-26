@@ -7,6 +7,9 @@ module Mcp
     class Conflict < StandardError; end
     class Skipped < StandardError; end
 
+    # Records without history that are not elements: reverting their creation deletes them.
+    STANDALONE = [Collection, Comment].freeze
+
     # @param action [AgentAction]
     # @param user [User] the user reverting, who owns the action
     def initialize(action, user)
@@ -41,18 +44,24 @@ module Mcp
 
       klass = record_class(change['type'])
       raise Skipped, "#{change['type']} changes cannot be reverted here" if klass.nil?
-      return revert_created_collection(change['id']) if klass == Collection && change['action'] == 'created'
+      return revert_created_standalone(klass, change['id']) if STANDALONE.include?(klass) && created?(change)
 
       record = scope(klass).find_by(id: change['id'])
       raise Skipped, 'The record no longer exists' if record.nil?
 
-      change['action'] == 'created' ? revert_created(record) : revert_updated(record)
+      created?(change) ? revert_created(record) : revert_updated(record)
+    end
+
+    def created?(change)
+      change['action'] == 'created'
+    end
+
+    def revert_created_standalone(klass, id)
+      klass == Collection ? revert_created_collection(id) : revert_created_comment(id)
     end
 
     def record_class(type)
-      return Collection if type == 'Collection'
-
-      API::ELEMENT_CLASS.values.find { |klass| klass.name == type } ||
+      (STANDALONE + API::ELEMENT_CLASS.values).find { |klass| klass.name == type } ||
         (VersionRevertPolicy::OWNING_ELEMENTS.key?(type) ? type.constantize : nil)
     end
 
@@ -130,6 +139,17 @@ module Mcp
       raise Conflict, 'The collection is shared' if collection.collection_shares.exists?
 
       collection.destroy!
+      nil
+    end
+
+    # Comments have no history; one the user edited or resolved since is kept.
+    def revert_created_comment(id)
+      comment = Comment.find_by(id: id)
+      raise Skipped, 'The comment no longer exists' if comment.nil?
+      raise Conflict, 'Not your comment' unless comment.created_by == @user.id
+      raise Conflict, 'The comment was changed after the agent added it' if comment.updated_at > comment.created_at
+
+      comment.destroy!
       nil
     end
 
