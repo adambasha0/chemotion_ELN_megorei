@@ -4,6 +4,8 @@ module Mcp
   # JSON of the AI agent activity view: actions whose changes carry a label and a collection the user can open the
   # record in, and the sessions they belong to.
   class ActionLogPresenter
+    OWNED_TYPES = %w[Comment Container Attachment].freeze
+
     # @param user [User] the viewer, who owns the actions
     def initialize(user)
       @user = user
@@ -115,24 +117,69 @@ module Mcp
       changes.group_by { |change| change['type'] }.each_with_object({}) do |(type, typed), refs|
         ids = typed.pluck('id').uniq
         klass = record_class(type)
-        refs.merge!(comment_refs(ids)) if type == 'Comment'
+        refs.merge!(owned_refs(type, ids)) if OWNED_TYPES.include?(type)
         refs.merge!(typed_refs(klass, ids)) if klass
       end
     end
 
-    # A comment is labelled and opened by the element it is on: "Comment" + "on reaction R-12".
-    def comment_refs(ids)
-      comments = Comment.where(id: ids).to_a
-      targets = comments.group_by(&:commentable_type).each_with_object({}) do |(type, typed), refs|
-        klass = record_class(type)
-        refs.merge!(typed_refs(klass, typed.map(&:commentable_id).uniq)) if klass
+    # A record that is not an element is labelled and opened by the element it belongs to: "Comment" + "on reaction
+    # R-12", "Analysis" + "NMR on sample S-1" (cf. TYPE_LABELS in agentActivityUtils.js).
+    def owned_refs(type, ids)
+      records = owned_records(type, ids)
+      owners = records.to_h { |record| [record.id, owner_of(record)] }
+      targets = owner_refs(owners.values.compact)
+      records.to_h do |record|
+        owner = owners[record.id]
+        target = targets.fetch(owner, {})
+        [[type, record.id], owned_ref(record, owner, target)]
       end
-      comments.to_h do |comment|
-        type = comment.commentable_type
-        target = targets.fetch([type, comment.commentable_id], {})
-        [['Comment', comment.id], { label: "on #{type.underscore.humanize(capitalize: false)} #{target[:label]}".strip,
-                                    collection_id: target[:collection_id], target_type: type,
-                                    target_id: comment.commentable_id }]
+    end
+
+    def owned_records(type, ids)
+      klass = type.constantize
+      klass.respond_to?(:with_deleted) ? klass.with_deleted.where(id: ids).to_a : klass.where(id: ids).to_a
+    end
+
+    # @return [Array(String, Integer), nil] type and id of the element the record belongs to
+    def owner_of(record)
+      case record
+      when Comment then [record.commentable_type, record.commentable_id]
+      when Container then container_owner(record)
+      when Attachment then attachment_owner(record)
+      end
+    end
+
+    # Walks up through deleted containers too, so a reverted analysis still names its element.
+    def container_owner(container)
+      container = Container.with_deleted.find_by(id: container.parent_id) while container&.parent_id
+      [container.containable_type, container.containable_id] if container&.containable_id
+    end
+
+    def attachment_owner(attachment)
+      return [attachment.attachable_type, attachment.attachable_id] unless attachment.attachable_type == 'Container'
+
+      dataset = Container.with_deleted.find_by(id: attachment.attachable_id)
+      dataset && container_owner(dataset)
+    end
+
+    def owned_ref(record, owner, target)
+      place = owner && "on #{owner.first.underscore.humanize(capitalize: false)} #{target[:label]}".strip
+      what = case record
+             when Container then container_label(record)
+             when Attachment then record.filename
+             end
+      ref = { label: [what, place].compact.join(' '), collection_id: target[:collection_id] }
+      owner ? ref.merge(target_type: owner.first, target_id: owner.last) : ref
+    end
+
+    def container_label(container)
+      container.container_type == 'analysis' ? container.name : "#{container.container_type} #{container.name}".strip
+    end
+
+    def owner_refs(owners)
+      owners.uniq.group_by(&:first).each_with_object({}) do |(type, pairs), refs|
+        klass = record_class(type)
+        refs.merge!(typed_refs(klass, pairs.map(&:last))) if klass
       end
     end
 

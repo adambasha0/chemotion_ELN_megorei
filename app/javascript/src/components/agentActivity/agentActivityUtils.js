@@ -18,6 +18,9 @@ const TYPE_LABELS = {
   CelllineSample: 'Cell line',
   SequenceBasedMacromoleculeSample: 'Macromolecule sample',
   ReactionsSample: 'Reaction material',
+  // Their labels name what they are and the element they belong to, e.g. "HNMR on sample S-1".
+  Container: 'Analysis',
+  Attachment: 'File',
 };
 
 export const typeLabel = (type) => TYPE_LABELS[type]

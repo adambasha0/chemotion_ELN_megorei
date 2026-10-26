@@ -127,7 +127,7 @@ describe('agentActivityUtils', () => {
     it('names a report entry by the label of its change', () => {
       const changes = [{ type: 'Reaction', id: 8, label: 'CU1-R8' }];
       expect(labelFor(report[1], changes)).toEqual('CU1-R8');
-      expect(labelFor(report[2], changes)).toEqual('Container 2');
+      expect(labelFor(report[2], changes)).toEqual('Analysis 2');
     });
   });
 
@@ -150,6 +150,7 @@ describe('agentActivityUtils', () => {
   it('labels types and review states for people', () => {
     expect(typeLabel('ResearchPlan')).toEqual('Research plan');
     expect(typeLabel('ElementalComposition')).toEqual('Elemental composition');
+    expect([typeLabel('Container'), typeLabel('Attachment')]).toEqual(['Analysis', 'File']);
     expect(reviewStateInfo('partially_reverted').label).toEqual('Partly reverted');
     expect(reviewStateInfo('pending').label).toEqual('pending');
   });
