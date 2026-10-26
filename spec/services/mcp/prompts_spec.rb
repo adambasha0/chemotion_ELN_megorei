@@ -20,7 +20,7 @@ RSpec.describe Mcp::Prompts do
   it 'lists every prompt with its arguments' do
     prompts = rpc('prompts/list')[:result][:prompts]
     expect(prompts.pluck(:name)).to eq %w[
-      weekly_report experimental_section plan_next_experiment safety_check register_samples
+      weekly_report experimental_section plan_next_experiment safety_check register_samples notebook_check pi_digest
     ]
   end
 
@@ -29,7 +29,7 @@ RSpec.describe Mcp::Prompts do
     referenced = described_class.all.flat_map do |prompt|
       prompt.new.render('reaction_id' => '1').dig(:messages, 0, :content, :text).scan(/\b[a-z]+(?:_[a-z]+)+\b/)
     end
-    tool_like = referenced.uniq.grep(/\A(get|list|create|update|find|summarize|reaction)_/)
+    tool_like = referenced.uniq.grep(/\A(get|list|create|update|find|summarize|check|add|reaction)_/)
     expect(tool_like.reject { |name| name.end_with?('_id', '_ids') })
       .to all(be_in(tool_names))
   end
@@ -39,6 +39,24 @@ RSpec.describe Mcp::Prompts do
     result = rpc('prompts/get', params)[:result]
     expect(result[:messages].first)
       .to include(role: 'user', content: include(text: include('reaction 97 in ACS style')))
+  end
+
+  it 'renders notebook_check for a collection and date' do
+    arguments = { 'collection' => '51', 'since' => '2026-10-01' }
+    text = rpc('prompts/get', 'name' => 'notebook_check', 'arguments' => arguments)
+           .dig(:result, :messages, 0, :content, :text)
+
+    expect(text).to include('check_entries with collection_id 51 and since 2026-10-01', 'add_comment',
+                            'Only after I agree')
+  end
+
+  it 'renders pi_digest with the number of days' do
+    text = rpc('prompts/get', 'name' => 'pi_digest', 'arguments' => { 'days' => '14', 'collection' => '53' })
+           .dig(:result, :messages, 0, :content, :text)
+
+    expect(text).to include('last 14 days', 'collection_id 53', "since #{14.days.ago.to_date}", 'summarize_work',
+                            'check_entries')
+    expect(rpc('prompts/get', 'name' => 'pi_digest')[:result][:messages][0][:content][:text]).to include('last 7 days')
   end
 
   it 'rejects a missing required argument' do

@@ -4,7 +4,7 @@ module Mcp
   # Registry of the workflow prompts the MCP server offers.
   module Prompts
     def self.all
-      [WeeklyReport, ExperimentalSection, PlanNextExperiment, SafetyCheck, RegisterSamples]
+      [WeeklyReport, ExperimentalSection, PlanNextExperiment, SafetyCheck, RegisterSamples, NotebookCheck, PiDigest]
     end
 
     def self.find(name)
