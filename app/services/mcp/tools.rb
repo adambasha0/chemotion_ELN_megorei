@@ -4,7 +4,7 @@ module Mcp
   # Registry of the tools the MCP server exposes.
   module Tools
     def self.all
-      Read::ALL + Write::ALL
+      Read::ALL + Analysis::ALL + Write::ALL
     end
 
     def self.find(name)
