@@ -20,6 +20,7 @@ module Mcp
       'request_upload' => 'auto',
       'create_analysis' => 'auto',
       'import_samples' => 'ask',
+      'append_observation' => 'ask',
     }.freeze
     SUMMARY_LENGTH = 160
 
