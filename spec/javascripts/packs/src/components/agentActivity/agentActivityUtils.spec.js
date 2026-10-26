@@ -63,6 +63,14 @@ describe('agentActivityUtils', () => {
       });
     });
 
+    it('links a comment to the element it is on', () => {
+      expect(elementTarget({
+        type: 'Comment', id: 7, collection_id: 9, target_type: 'Reaction', target_id: 3,
+      })).toEqual({
+        href: '/mydb/collection/9/reaction/3', collectionId: 9, routeType: 'reaction', id: 3,
+      });
+    });
+
     it('gives no link without a readable collection or for a sub-record type', () => {
       expect(elementTarget({ type: 'Sample', id: 4, collection_id: null })).toBe(null);
       expect(elementTarget({ type: 'Container', id: 4, collection_id: 9 })).toBe(null);

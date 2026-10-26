@@ -94,6 +94,7 @@ module Mcp
         type: change['type'], id: change['id'], action: change['action'],
         label: ref[:label] || "#{change['type']} #{change['id']}", collection_id: ref[:collection_id]
       }
+      json.merge!(ref.slice(:target_type, :target_id))
       return json unless change['action'] == 'added_to_collection'
 
       json.merge(collection_id: change['collection_id'], collection_label: @collection_labels[change['collection_id']])
@@ -112,8 +113,26 @@ module Mcp
     # @return [Hash{Array(String, Integer) => Hash}] label and collection_id per [type, id]
     def record_refs(changes)
       changes.group_by { |change| change['type'] }.each_with_object({}) do |(type, typed), refs|
+        ids = typed.pluck('id').uniq
         klass = record_class(type)
-        refs.merge!(typed_refs(klass, typed.pluck('id').uniq)) if klass
+        refs.merge!(comment_refs(ids)) if type == 'Comment'
+        refs.merge!(typed_refs(klass, ids)) if klass
+      end
+    end
+
+    # A comment is labelled and opened by the element it is on: "Comment" + "on reaction R-12".
+    def comment_refs(ids)
+      comments = Comment.where(id: ids).to_a
+      targets = comments.group_by(&:commentable_type).each_with_object({}) do |(type, typed), refs|
+        klass = record_class(type)
+        refs.merge!(typed_refs(klass, typed.map(&:commentable_id).uniq)) if klass
+      end
+      comments.to_h do |comment|
+        type = comment.commentable_type
+        target = targets.fetch([type, comment.commentable_id], {})
+        [['Comment', comment.id], { label: "on #{type.underscore.humanize(capitalize: false)} #{target[:label]}".strip,
+                                    collection_id: target[:collection_id], target_type: type,
+                                    target_id: comment.commentable_id }]
       end
     end
 

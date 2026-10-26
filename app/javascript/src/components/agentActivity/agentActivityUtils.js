@@ -86,13 +86,16 @@ export const elementTarget = (change) => {
       href: `/mydb/collection/${change.collection_id}`, collectionId: change.collection_id, routeType: null, id: null,
     };
   }
-  const routeType = ELEMENT_ROUTES[change.type];
-  if (!routeType || change.collection_id == null) return null;
+  // A comment opens the element it is on.
+  const type = change.target_type || change.type;
+  const id = change.target_type ? change.target_id : change.id;
+  const routeType = ELEMENT_ROUTES[type];
+  if (!routeType || change.collection_id == null || id == null) return null;
   return {
-    href: `/mydb/collection/${change.collection_id}/${routeType}/${change.id}`,
+    href: `/mydb/collection/${change.collection_id}/${routeType}/${id}`,
     collectionId: change.collection_id,
     routeType,
-    id: change.id,
+    id,
   };
 };
 
