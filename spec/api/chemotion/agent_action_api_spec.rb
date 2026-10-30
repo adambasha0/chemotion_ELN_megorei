@@ -79,6 +79,16 @@ describe Chemotion::AgentActionAPI do
       expect(json['agent_actions'].map { |entry| entry.values_at('id', 'api_token_id') }).to eq [[own.id, token.id]]
     end
 
+    it 'filters by the whole agent of a token: the tokens it replaced, but not a new token of the same name' do
+      old = user.api_tokens.create!(name: 'agent')
+      earlier = action(api_token: old)
+      current = old.replace!
+      later = action(api_token: current)
+      action(api_token: user.api_tokens.create!(name: 'agent'))
+      get '/api/v1/agent_actions', params: { api_token_id: current.id }
+      expect(json['agent_actions'].pluck('id')).to eq [later.id, earlier.id]
+    end
+
     it "lists nothing for another user's token" do
       token = create(:person).api_tokens.create!(name: 'agent')
       action(user: token.user, api_token: token)
@@ -175,6 +185,14 @@ describe Chemotion::AgentActionAPI do
         'api_tokens' => [{ 'id' => revoked.id, 'name' => 'ChatGPT', 'revoked' => true },
                          { 'id' => token.id, 'name' => 'Lab agent', 'revoked' => false }],
       )
+    end
+
+    it 'offers one entry per agent, under its newest token, even before that token made a call' do
+      old = user.api_tokens.create!(name: 'Lab agent')
+      action(tool_name: 'get_sample', api_token: old)
+      current = old.replace!
+      get '/api/v1/agent_actions/filter_options'
+      expect(json['api_tokens']).to eq [{ 'id' => current.id, 'name' => 'Lab agent', 'revoked' => false }]
     end
   end
 

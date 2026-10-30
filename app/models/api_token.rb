@@ -123,6 +123,24 @@ class ApiToken < ApplicationRecord
     ApiToken.where("api_tokens.id IN (#{REPLACED_CHAIN})", id: id, user_id: user_id)
   end
 
+  # @param tokens [Array<ApiToken>] all tokens of one user
+  # @return [Hash{Integer => ApiToken}] each token's id and the newest token of its agent (cf. #agent_lineage)
+  def self.agent_heads(tokens)
+    successors = tokens.select(&:replaces_token_id).index_by(&:replaces_token_id)
+    grants = newest_grants(tokens)
+    tokens.to_h do |token|
+      head = grants.fetch(token.oauth_client_id, token)
+      head = successors[head.id] while successors.key?(head.id)
+      [token.id, head]
+    end
+  end
+
+  # @return [Hash{Integer => ApiToken}] the newest grant of each connected app, by its OAuth client id
+  def self.newest_grants(tokens)
+    tokens.select(&:connected_app?).group_by(&:oauth_client_id).transform_values { |list| list.max_by(&:id) }
+  end
+  private_class_method :newest_grants
+
   # A new secret for this token: a token with the same name, expiry and agent permissions that continues its agent
   # history. This one is revoked at once.
   # @return [ApiToken] the replacement, with its plain_token

@@ -81,16 +81,19 @@ module Chemotion
         }
       end
 
-      desc 'The choices of the activity filters: the tools called so far, writes first, and the tokens that called them'
+      desc 'The choices of the activity filters: the tools called so far, writes first, and the agents that called ' \
+           'them, each under its newest token'
       get :filter_options do
         actions = AgentAction.for_user(current_user)
         tools = actions.group(:tool_name).pluck(:tool_name, Arel.sql('bool_or(write)'))
                        .map { |name, write| { name: name, write: write } }
-        tokens = current_user.api_tokens.where(id: actions.select(:api_token_id)).order(:name, :id)
-        active = ApiToken.active.where(id: tokens.map(&:id)).pluck(:id)
+        heads = ApiToken.agent_heads(current_user.api_tokens.to_a)
+        agents = actions.distinct.pluck(:api_token_id).filter_map { |id| heads[id] }.uniq
+        active = ApiToken.active.where(id: agents.map(&:id)).pluck(:id)
         {
           tools: tools.sort_by { |tool| [tool[:write] ? 0 : 1, tool[:name]] },
-          api_tokens: tokens.map { |token| { id: token.id, name: token.name, revoked: active.exclude?(token.id) } },
+          api_tokens: agents.sort_by { |token| [token.name, token.id] }
+                            .map { |token| { id: token.id, name: token.name, revoked: active.exclude?(token.id) } },
         }
       end
 

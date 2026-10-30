@@ -26,9 +26,16 @@ module AgentActionFilterHelpers
 
   # @return [Mcp::ActionSearch] the search of the current user's actions by the request's filters
   def action_search
-    @action_search ||= Mcp::ActionSearch.new(AgentAction.for_user(current_user), params.slice(*FILTERS))
+    @action_search ||= Mcp::ActionSearch.new(AgentAction.for_user(current_user), search_filters)
   rescue Mcp::ActionSearch::InvalidFilter => e
     error!(e.message, 400)
+  end
+
+  # A token stands for its whole agent, so a token card also lists the calls of the tokens it replaced.
+  def search_filters
+    filters = params.slice(*FILTERS)
+    head = filters[:api_token_id] && ApiToken.agent_heads(current_user.api_tokens.to_a)[filters[:api_token_id]]
+    head ? filters.merge(api_token_id: head.agent_lineage.pluck(:id)) : filters
   end
 
   # @return [ActiveRecord::Relation<AgentAction>] the current user's actions that match the filters, unordered
