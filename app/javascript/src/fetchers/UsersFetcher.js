@@ -209,6 +209,32 @@ export default class UsersFetcher {
       });
   }
 
+  // Replaces an AI agent token with a new secret of the same name, permissions and expiry; the old token is
+  // revoked. Resolves { token, id } (the plain secret and the id of the new token); like fetchNewAuthToken,
+  // a missing or wrong OTP rejects with a ResponseError (422).
+  static fetchReplaceAuthToken(tokenId, otpAttempt) {
+    return fetch(`/api/v1/users/auth_token/${tokenId}/replace`, {
+      credentials: 'same-origin',
+      method: 'POST',
+      headers: {
+        Accept: 'application/json',
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ otp_attempt: otpAttempt })
+    })
+      .then((response) => {
+        if (!response.ok) {
+          throw new ResponseError(response);
+        }
+
+        return response.json();
+      })
+      .catch((error) => {
+        console.error('Fetch error in users/auth_token/replace:', error);
+        throw error;
+      });
+  }
+
   // Sets the AI agent permissions of a token; null turns it back into a classic token.
   // Resolves the updated token; an invalid config rejects with a ResponseError (400, { error }).
   static updateAgentPermissions(tokenId, agentPermissions) {

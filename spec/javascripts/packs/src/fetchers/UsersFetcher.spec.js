@@ -74,3 +74,37 @@ describe('UsersFetcher.updateAgentPermissions', () => {
     expect(await error.json()).toEqual({ error: 'collections 2 are not accessible or not selectable' });
   });
 });
+
+describe('UsersFetcher.fetchReplaceAuthToken', () => {
+  let fetchStub;
+
+  beforeEach(() => {
+    fetchStub = sinon.stub(global, 'fetch');
+    sinon.stub(console, 'error');
+  });
+
+  afterEach(() => {
+    sinon.restore();
+  });
+
+  it('posts the one-time password to the replace endpoint and resolves the new secret', async () => {
+    fetchStub.resolves(jsonResponse({ token: 'chemtoken_new', id: 22 }, 201));
+
+    expect(await UsersFetcher.fetchReplaceAuthToken(21, '123456')).toEqual({ token: 'chemtoken_new', id: 22 });
+    const [url, options] = fetchStub.lastCall.args;
+    expect(url).toEqual('/api/v1/users/auth_token/21/replace');
+    expect(options.method).toEqual('POST');
+    expect(options.credentials).toEqual('same-origin');
+    expect(options.headers['Content-Type']).toEqual('application/json');
+    expect(JSON.parse(options.body)).toEqual({ otp_attempt: '123456' });
+  });
+
+  it('rejects with the status and the body when the one-time password is missing', async () => {
+    fetchStub.resolves(jsonResponse({ error: 'OTP Missing', otp_required: true, otp_wrong: false }, 422));
+
+    const error = await UsersFetcher.fetchReplaceAuthToken(21, '').catch((e) => e);
+
+    expect(error.status).toEqual(422);
+    expect(await error.json()).toEqual({ error: 'OTP Missing', otp_required: true, otp_wrong: false });
+  });
+});

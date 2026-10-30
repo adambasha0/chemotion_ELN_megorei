@@ -292,7 +292,9 @@ describe('TokenList', () => {
 
   it('marks agent tokens with their scope and offers editing only on active ones', () => {
     const onEditAgentToken = sinon.spy();
-    const wrapper = mount(React.createElement(TokenList, { tokens, onRevoke: sinon.spy(), onEditAgentToken }));
+    const wrapper = mount(React.createElement(TokenList, {
+      tokens, onRevoke: sinon.spy(), onEditAgentToken, onReplace: sinon.spy(),
+    }));
     const rows = wrapper.find('tbody tr');
 
     expect(rows.at(0).find('.auth-token__agent')).toHaveLength(0);
@@ -308,7 +310,7 @@ describe('TokenList', () => {
 
   it('lists agent tokens like any other, still revocable, when AI agent access is off', () => {
     const wrapper = mount(React.createElement(TokenList, {
-      tokens, agentAccess: false, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(),
+      tokens, agentAccess: false, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace: sinon.spy(),
     }));
 
     expect(wrapper.find('.auth-token__agent')).toHaveLength(0);
@@ -320,7 +322,7 @@ describe('TokenList', () => {
   it('opens the agent activity on the calls of the token from its Activity link', () => {
     const open = sinon.stub(AgentActivityStore, 'open');
     const wrapper = mount(React.createElement(TokenList, {
-      tokens, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(),
+      tokens, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace: sinon.spy(),
     }));
 
     wrapper.find('.auth-token__agent button').first().simulate('click');
@@ -333,11 +335,88 @@ describe('TokenList', () => {
       ...tokens[1], id: 4, connected_app: { name: 'Claude', client_uri: null }, last_used_at: null,
     };
     const wrapper = mount(React.createElement(TokenList, {
-      tokens: [app], onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(),
+      tokens: [app], onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace: sinon.spy(),
     }));
 
     const cell = wrapper.find('tbody td').first().text();
     expect([cell.startsWith('Connected app: Claude'), cell.endsWith('Not used yet')]).toEqual([true, true]);
+  });
+});
+
+describe('TokenList replace action', () => {
+  const agentToken = {
+    id: 2,
+    name: 'Claude Desktop',
+    expires_at: 1893456000,
+    revoked: false,
+    is_agent_token: true,
+    agent_permissions: { access: 'read', collections: { mode: 'all', items: [] } },
+    agent_collections: [],
+  };
+  const tokens = [
+    {
+      id: 1, name: 'script', expires_at: 1893456000, revoked: false, is_agent_token: false, agent_permissions: null,
+    },
+    agentToken,
+    { ...agentToken, id: 3, name: 'old agent', revoked: true },
+    { ...agentToken, id: 4, name: 'Claude', connected_app: { name: 'Claude', client_uri: null } },
+  ];
+  const slotButtons = (row) => row.find('.auth-token__replace-slot button');
+
+  afterEach(() => sinon.restore());
+
+  it('offers Replace on an active agent token only, in a slot every row has', () => {
+    const wrapper = mount(React.createElement(TokenList, {
+      tokens, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace: sinon.spy(),
+    }));
+    const rows = wrapper.find('tbody tr');
+
+    expect(rows.map((row) => slotButtons(row).length)).toEqual([0, 1, 0, 0]);
+    expect(wrapper.find('.auth-token__replace-slot')).toHaveLength(4);
+    expect(slotButtons(rows.at(1)).text()).toEqual('Replace');
+  });
+
+  it('puts Edit permissions, Replace and Revoke in that order', () => {
+    const wrapper = mount(React.createElement(TokenList, {
+      tokens: [agentToken], onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace: sinon.spy(),
+    }));
+
+    expect(wrapper.find('.auth-token__actions button').map((button) => button.text()))
+      .toEqual(['Edit permissions', 'Replace', 'Revoke']);
+  });
+
+  it('hands the token to onReplace when Replace is clicked', () => {
+    const onReplace = sinon.spy();
+    const wrapper = mount(React.createElement(TokenList, {
+      tokens, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace,
+    }));
+
+    slotButtons(wrapper.find('tbody tr').at(1)).simulate('click');
+
+    expect(onReplace.calledOnceWith(tokens[1])).toBe(true);
+  });
+
+  it('offers no Replace when AI agent access is off', () => {
+    const wrapper = mount(React.createElement(TokenList, {
+      tokens, agentAccess: false, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace: sinon.spy(),
+    }));
+
+    expect(wrapper.find('.auth-token__replace-slot button')).toHaveLength(0);
+    expect(wrapper.find('.auth-token__replace-slot')).toHaveLength(4);
+  });
+
+  it('keeps the rows apart when a replaced token and its successor share name and expiry', () => {
+    const replaced = [
+      { ...agentToken, revoked: true },
+      { ...agentToken, id: 5 },
+    ];
+    const error = sinon.stub(console, 'error');
+    const wrapper = mount(React.createElement(TokenList, {
+      tokens: replaced, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(), onReplace: sinon.spy(),
+    }));
+
+    expect(wrapper.find('tbody tr')).toHaveLength(2);
+    expect(error.calledWithMatch(/same key/)).toBe(false);
   });
 });
 

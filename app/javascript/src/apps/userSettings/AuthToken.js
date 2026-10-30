@@ -11,6 +11,7 @@ import PropTypes from 'prop-types';
 import { OtpInput } from 'src/components/common/OtpInput';
 import AgentActivityStore from 'src/components/agentActivity/agentActivityStore';
 import AgentTokenModal from 'src/apps/userSettings/agentToken/AgentTokenModal';
+import ReplaceTokenModal from 'src/apps/userSettings/agentToken/ReplaceTokenModal';
 import { collectionsTitle, scopeSummary } from 'src/apps/userSettings/agentToken/agentPermissions';
 
 const tokensShape = PropTypes.arrayOf(
@@ -80,6 +81,12 @@ function AuthToken({ currentUser }) {
     setAgentModal((current) => ({ key: current.key + 1, show: true, token }));
   }, []);
   const closeAgentModal = useCallback(() => setAgentModal((current) => ({ ...current, show: false })), []);
+
+  const [replaceModal, setReplaceModal] = useState({ key: 0, show: false, token: null });
+  const openReplaceModal = useCallback((token) => {
+    setReplaceModal((current) => ({ key: current.key + 1, show: true, token }));
+  }, []);
+  const closeReplaceModal = useCallback(() => setReplaceModal((current) => ({ ...current, show: false })), []);
 
   const sendOnRevoke = (payload) => {
     UsersFetcher.fetchRevokeAuthTokens(payload)
@@ -157,6 +164,7 @@ function AuthToken({ currentUser }) {
         currentTokens={currentUser.tokens}
         onRevoke={handleOnRevoke}
         onEditAgentToken={openAgentModal}
+        onReplace={openReplaceModal}
       />
       <AuthTokenFormModal
         show={show}
@@ -169,6 +177,13 @@ function AuthToken({ currentUser }) {
         token={agentModal.token}
         onClose={closeAgentModal}
         onSaved={() => UserActions.fetchCurrentUser()}
+      />
+      <ReplaceTokenModal
+        key={`replace-${replaceModal.key}`}
+        show={replaceModal.show}
+        token={replaceModal.token}
+        onClose={closeReplaceModal}
+        onReplaced={() => UserActions.fetchCurrentUser()}
       />
     </>
   );
@@ -183,7 +198,7 @@ AuthToken.propTypes = {
 };
 
 function AuthTokenCard({
-  agentAccess, handleShow, onNewAgentToken, lastToken, currentTokens, onRevoke, onEditAgentToken
+  agentAccess, handleShow, onNewAgentToken, lastToken, currentTokens, onRevoke, onEditAgentToken, onReplace
 }) {
   const copyToClipboard = () => {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -257,6 +272,7 @@ function AuthTokenCard({
           agentAccess={agentAccess}
           onRevoke={onRevoke}
           onEditAgentToken={onEditAgentToken}
+          onReplace={onReplace}
         />
         {agentAccess && <AgentActivityHint />}
       </Card.Body>
@@ -272,6 +288,7 @@ AuthTokenCard.propTypes = {
   handleShow: PropTypes.func.isRequired,
   onNewAgentToken: PropTypes.func.isRequired,
   onEditAgentToken: PropTypes.func.isRequired,
+  onReplace: PropTypes.func.isRequired,
 };
 
 AuthTokenCard.defaultProps = {
@@ -445,7 +462,7 @@ AgentTokenScope.propTypes = {
 
 // Without agent access an AI agent token is listed like any other, so it can still be revoked.
 const TokenList = ({
-  tokens, agentAccess, onRevoke, onEditAgentToken,
+  tokens, agentAccess, onRevoke, onEditAgentToken, onReplace,
 }) => {
   const formatDate = (timestamp) => {
     const date = new Date(timestamp * 1000); // if UNIX seconds
@@ -465,7 +482,11 @@ const TokenList = ({
       </thead>
       <tbody>
         {tokens.map((token) => (
-          <tr className={token.revoked ? 'revoked-auth-token' : ''} key={`${token.name}-${token.expires_at}`}>
+          <tr
+            className={token.revoked ? 'revoked-auth-token' : ''}
+            // A replaced token and its successor share name and expiry.
+            key={token.id || `${token.name}-${token.expires_at}`}
+          >
             <td>
               {token.connected_app ? `Connected app: ${token.connected_app.name}` : token.name}
               {agentAccess && token.is_agent_token && <AgentTokenScope token={token} />}
@@ -485,6 +506,13 @@ const TokenList = ({
                   {agentAccess && token.is_agent_token && !token.revoked && (
                     <Button variant="light" size="sm" onClick={() => onEditAgentToken(token)}>
                       Edit permissions
+                    </Button>
+                  )}
+                </span>
+                <span className="auth-token__replace-slot">
+                  {agentAccess && token.is_agent_token && !token.revoked && !token.connected_app && (
+                    <Button variant="light" size="sm" onClick={() => onReplace(token)}>
+                      Replace
                     </Button>
                   )}
                 </span>
@@ -512,6 +540,7 @@ TokenList.propTypes = {
   agentAccess: PropTypes.bool,
   onRevoke: PropTypes.func.isRequired,
   onEditAgentToken: PropTypes.func.isRequired,
+  onReplace: PropTypes.func.isRequired,
 };
 
 TokenList.defaultProps = {

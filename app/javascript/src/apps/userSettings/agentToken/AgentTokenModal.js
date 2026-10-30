@@ -13,7 +13,7 @@ import {
 } from 'src/apps/userSettings/agentToken/agentPermissions';
 
 // The token endpoints answer an invalid config with 400 { error } and a missing or wrong OTP with 422.
-const errorDetails = async (error) => {
+export const errorDetails = async (error) => {
   const json = error && typeof error.json === 'function' ? await error.json().catch(() => ({})) : {};
   return { status: error && error.status, ...json };
 };

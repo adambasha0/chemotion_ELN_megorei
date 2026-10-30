@@ -16,6 +16,12 @@
   flex-shrink: 0;
 }
 
+// Same for "Replace", so Revoke does not move between rows with and without it.
+.auth-token__replace-slot {
+  width: 4.75rem;
+  flex-shrink: 0;
+}
+
 .agent-token-form__help {
   display: block;
   margin-left: 2.5em;
