@@ -91,6 +91,32 @@ describe Chemotion::AgentActionAPI do
       expect(response).to have_http_status(:bad_request)
     end
 
+    it 'searches the text of the actions' do
+      found = action(tool_name: 'create_samples', arguments: { 'name' => 'Benzaldéhyde' })
+      get '/api/v1/agent_actions', params: { q: 'benzaldehyde create' }
+      expect([json['agent_actions'].pluck('id'), json['total']]).to eq [[found.id], 1]
+    end
+
+    it 'filters by tool and date' do
+      found = action(tool_name: 'get_sample', created_at: Time.zone.parse('2026-01-05 18:00'))
+      action(tool_name: 'get_sample', created_at: Time.zone.parse('2026-01-06 08:00'))
+      get '/api/v1/agent_actions', params: { tool_name: 'get_sample', from: '2026-01-05', to: '2026-01-05' }
+      expect(json['agent_actions'].pluck('id')).to eq [found.id]
+    end
+
+    it 'filters by element' do
+      changed = action(write: true, record_changes: [{ 'type' => 'Sample', 'id' => sample.id, 'action' => 'updated' }])
+      get '/api/v1/agent_actions', params: { element_type: 'sample', element_id: sample.id }
+      expect(json['agent_actions'].pluck('id')).to eq [changed.id]
+    end
+
+    it 'rejects a malformed date or an element type without id' do
+      get '/api/v1/agent_actions', params: { from: 'last week' }
+      first = [response.status, json['error']]
+      get '/api/v1/agent_actions', params: { element_type: 'sample' }
+      expect([first, response.status]).to eq [[400, 'from must be an ISO 8601 date or time'], 400]
+    end
+
     it 'pages with a cursor' do
       get '/api/v1/agent_actions', params: { limit: 1 }
       first_page = json.slice('next_before_id', 'total', 'total_capped')
@@ -121,6 +147,19 @@ describe Chemotion::AgentActionAPI do
         'arguments' => {}, 'changes' => [], 'reviewed_at' => nil, 'reverted_at' => nil, 'revert_report' => nil,
         'arguments_truncated' => false, 'changes_total' => 0
       )
+    end
+  end
+
+  describe 'GET /api/v1/agent_actions/filter_options' do
+    it 'offers the tools and tokens of the actions of the user' do
+      token = user.api_tokens.create!(name: 'Lab agent')
+      user.api_tokens.create!(name: 'Unused')
+      action(tool_name: 'get_sample', api_token: token)
+      action(tool_name: 'create_samples')
+      action(user: create(:person), tool_name: 'delete_everything')
+      get '/api/v1/agent_actions/filter_options'
+      expect(json).to eq('tool_names' => %w[create_samples get_sample],
+                         'api_tokens' => [{ 'id' => token.id, 'name' => 'Lab agent' }])
     end
   end
 

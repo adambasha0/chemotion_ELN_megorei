@@ -4,19 +4,15 @@ module Chemotion
   # The current user's AI agent action log: review (accept) and revert what agents did on their behalf.
   # Requests authenticated by a chemtoken_ API token get 403, so an agent can never accept or revert its own actions.
   class AgentActionAPI < Grape::API
-    UUID_FORMAT = /\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/.freeze
+    UUID_FORMAT = AgentActionFilterHelpers::UUID_FORMAT
     # The list counts its matches up to this many; the UI shows more as "10,000+".
     TOTAL_CAP = 10_000
-    LIST_FILTERS = %w[review_state status agent_session_id api_token_id].freeze
+
+    helpers AgentActionFilterHelpers
 
     helpers do
       def presenter
         @presenter ||= Mcp::ActionLogPresenter.new(current_user)
-      end
-
-      def listed_actions
-        actions = AgentAction.for_user(current_user).where(params.slice(*LIST_FILTERS).compact.to_h)
-        params[:write_only] ? actions.writes : actions
       end
 
       def find_action!
@@ -63,16 +59,12 @@ module Chemotion
     namespace :agent_actions do
       desc 'List the AI agent actions of the current user, newest first; next pages continue before next_before_id'
       params do
-        optional :write_only, type: Boolean, default: false
-        optional :review_state, type: String, values: AgentAction::REVIEW_STATES
-        optional :status, type: String, values: AgentAction::STATUSES
-        optional :agent_session_id, type: String, regexp: UUID_FORMAT
-        optional :api_token_id, type: Integer
+        use :agent_action_filters
         optional :limit, type: Integer, default: 25, values: 1..100
         optional :before_id, type: Integer
       end
       get do
-        actions = listed_actions
+        actions = filtered_actions
         page = params[:before_id] ? actions.where(id: ...params[:before_id]) : actions
         rows = page.includes(:agent_session, :approved_by).order(id: :desc).limit(params[:limit] + 1).to_a
         next_before_id = rows.size > params[:limit] ? rows[params[:limit] - 1].id : nil
@@ -83,6 +75,16 @@ module Chemotion
         {
           agent_actions: presenter.actions(rows, preview: true), agent_sessions: presenter.sessions(sessions),
           next_before_id: next_before_id, total: [total, TOTAL_CAP].min, total_capped: total > TOTAL_CAP
+        }
+      end
+
+      desc 'The choices of the activity filters: the tools called so far and the tokens that called them'
+      get :filter_options do
+        tool_names = AgentAction.for_user(current_user).distinct.order(:tool_name).pluck(:tool_name)
+        tokens = current_user.api_tokens.where(id: AgentAction.for_user(current_user).select(:api_token_id))
+        {
+          tool_names: tool_names,
+          api_tokens: tokens.order(:name, :id).map { |token| { id: token.id, name: token.name } },
         }
       end
 
