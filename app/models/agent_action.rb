@@ -18,6 +18,7 @@
 #  reverted_at      :datetime
 #  review_state     :string           default("unreviewed"), not null
 #  reviewed_at      :datetime
+#  searchable_text  :text
 #  status           :string           default("pending"), not null
 #  tool_name        :string           not null
 #  write            :boolean          default(FALSE), not null
@@ -34,6 +35,8 @@
 #
 #  index_agent_actions_on_agent_session_id        (agent_session_id)
 #  index_agent_actions_on_api_token_id_and_id     (api_token_id,id)
+#  index_agent_actions_on_record_changes          (record_changes) USING gin
+#  index_agent_actions_on_searchable_text_trgm    (searchable_text) USING gin
 #  index_agent_actions_on_user_id_and_created_at  (user_id,created_at)
 #  index_agent_actions_on_user_id_and_id          (user_id,id)
 #  index_agent_actions_on_user_id_pending         (user_id,expires_at) WHERE ((status)::text = 'pending'::text)
@@ -53,6 +56,9 @@ class AgentAction < ApplicationRecord
   STATUSES = %w[running pending succeeded failed rejected expired].freeze
   REVIEW_STATES = %w[unreviewed accepted reverted partially_reverted].freeze
   PROPOSAL_LIFETIME = 7.days
+  # Every column Mcp::ActionSearchText reads; nothing writes them with update_all or update_column.
+  SEARCHED_COLUMNS = %w[tool_name write arguments result_summary proposal_preview error rejection_reason
+                        agent_session_id].freeze
 
   belongs_to :user
   belongs_to :agent_session, optional: true
@@ -64,6 +70,8 @@ class AgentAction < ApplicationRecord
   validates :tool_name, presence: true
   validates :status, inclusion: { in: STATUSES }
   validates :review_state, inclusion: { in: REVIEW_STATES }
+
+  before_save :refresh_searchable_text, if: :searchable_text_stale?
 
   scope :for_user, ->(user) { where(user_id: user.id) }
   scope :writes, -> { where(write: true) }
@@ -87,5 +95,15 @@ class AgentAction < ApplicationRecord
 
   def expired?
     status == 'expired' || (proposal? && expires_at.past?)
+  end
+
+  private
+
+  def searchable_text_stale?
+    searchable_text.nil? || SEARCHED_COLUMNS.any? { |column| will_save_change_to_attribute?(column) }
+  end
+
+  def refresh_searchable_text
+    self.searchable_text = Mcp::ActionSearchText.build(self, agent_session&.client_name)
   end
 end

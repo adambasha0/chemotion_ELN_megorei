@@ -63,4 +63,25 @@ RSpec.describe AgentAction do
       expect([stale.reload.status, fresh.reload.status]).to eq %w[expired pending]
     end
   end
+
+  describe 'searchable_text' do
+    it 'holds the folded tool, client, arguments and error' do
+      session = AgentSession.create!(user: user, client_name: 'Claude Code')
+      record = action(agent_session: session, arguments: { 'name' => 'Benzaldéhyde B' }, error: 'Not Found')
+      expect(record.searchable_text).to eq 'list_samples claude code benzaldehyde b not found'
+    end
+
+    it 'follows a later rejection' do
+      record = action(write: true, status: 'pending')
+      record.update!(status: 'rejected', rejection_reason: 'Wrong flask')
+      expect(record.searchable_text).to end_with 'wrong flask'
+    end
+
+    it 'stays when only the review changes' do
+      record = action
+      record.update_column(:searchable_text, 'kept') # rubocop:disable Rails/SkipsModelValidations
+      record.update!(review_state: 'accepted')
+      expect(record.reload.searchable_text).to eq 'kept'
+    end
+  end
 end
