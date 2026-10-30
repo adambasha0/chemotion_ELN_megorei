@@ -23,15 +23,37 @@ const request = (verb, path, { parse = (response) => response.json(), body } = {
   handleResponseError: rethrow,
 });
 
+const FILTER_PARAMS = {
+  reviewState: 'review_state',
+  status: 'status',
+  agentSessionId: 'agent_session_id',
+  q: 'q',
+  toolName: 'tool_name',
+  apiTokenId: 'api_token_id',
+  from: 'from',
+  to: 'to',
+  elementType: 'element_type',
+  elementId: 'element_id',
+};
+
 export default class AgentActionsFetcher {
+  // The filters of the list and the export (cf. AgentActionFilterHelpers); from and to are dates as YYYY-MM-DD.
+  static filterParams({ writeOnly, ...filters } = {}) {
+    const params = new URLSearchParams();
+    if (writeOnly !== undefined) params.set('write_only', Boolean(writeOnly));
+    Object.entries(FILTER_PARAMS).forEach(([key, param]) => {
+      const value = filters[key];
+      if (value !== null && value !== undefined && value !== '') params.set(param, value);
+    });
+    return params;
+  }
+
   static listParams({
-    limit = 25, beforeId = null, writeOnly = true, reviewState = null, status = null, agentSessionId = null
+    limit = 25, beforeId = null, writeOnly = true, ...filters
   } = {}) {
     const params = new URLSearchParams({ limit, write_only: Boolean(writeOnly) });
     if (beforeId) params.set('before_id', beforeId);
-    if (reviewState) params.set('review_state', reviewState);
-    if (status) params.set('status', status);
-    if (agentSessionId) params.set('agent_session_id', agentSessionId);
+    AgentActionsFetcher.filterParams(filters).forEach((value, key) => params.set(key, value));
     return params;
   }
 
@@ -76,11 +98,17 @@ export default class AgentActionsFetcher {
     return request(ApiClient.postJson, `/agent_sessions/${sessionId}/revert`);
   }
 
-  // Link target of the log download (newest first, capped at 10000 actions by the server).
-  static exportUrl({ format = 'csv', agentSessionId = null } = {}) {
+  // Link target of the log download, with the filters of the list (newest first, capped at 10000 by the server).
+  static exportUrl({ format = 'csv', ...filters } = {}) {
     const params = new URLSearchParams({ format });
-    if (agentSessionId) params.set('agent_session_id', agentSessionId);
+    AgentActionsFetcher.filterParams(filters).forEach((value, key) => params.set(key, value));
     return `${BASE}/agent_actions/export?${params}`;
+  }
+
+  // Resolves { tools: [{ name, write }], apiTokens: [{ id, name, revoked }] }: the choices of the filter row.
+  static fetchFilterOptions() {
+    return request(ApiClient.getJson, '/agent_actions/filter_options')
+      .then((json) => ({ tools: json.tools || [], apiTokens: json.api_tokens || [] }));
   }
 
   // Runs a pending proposal for real; the action comes back succeeded or failed.

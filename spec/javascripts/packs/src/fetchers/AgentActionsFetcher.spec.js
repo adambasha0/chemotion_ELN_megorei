@@ -47,6 +47,21 @@ describe('AgentActionsFetcher', () => {
       });
     });
 
+    it('adds the search, tool, token, dates and element when set', async () => {
+      fetchStub.resolves(jsonResponse({ agent_actions: [], agent_sessions: [] }));
+
+      await AgentActionsFetcher.fetchActions({
+        q: 'benzaldehyde', toolName: 'create_samples', apiTokenId: 3, from: '2026-10-01', to: '2026-10-02',
+        elementType: 'sample', elementId: 12,
+      });
+
+      const params = new URL(lastCall().url, 'http://localhost').searchParams;
+      expect(Object.fromEntries(params)).toEqual({
+        limit: '25', write_only: 'true', q: 'benzaldehyde', tool_name: 'create_samples', api_token_id: '3',
+        from: '2026-10-01', to: '2026-10-02', element_type: 'sample', element_id: '12',
+      });
+    });
+
     it('filters by status, e.g. the proposals waiting for approval', async () => {
       fetchStub.resolves(jsonResponse({ agent_actions: [], agent_sessions: [] }));
 
@@ -164,6 +179,23 @@ describe('AgentActionsFetcher', () => {
     expect(AgentActionsFetcher.exportUrl()).toEqual('/api/v1/agent_actions/export?format=csv');
     expect(AgentActionsFetcher.exportUrl({ format: 'json', agentSessionId: '9f1c' }))
       .toEqual('/api/v1/agent_actions/export?format=json&agent_session_id=9f1c');
+  });
+
+  it('.exportUrl takes the filters of the list, leaving out unset ones', () => {
+    const url = AgentActionsFetcher.exportUrl({
+      writeOnly: false, q: 'nmr', toolName: 'update_sample', apiTokenId: 3, status: null, from: '2026-10-01', to: '',
+    });
+    expect(url).toEqual('/api/v1/agent_actions/export?format=csv&write_only=false&q=nmr&tool_name=update_sample'
+      + '&api_token_id=3&from=2026-10-01');
+  });
+
+  it('.fetchFilterOptions returns the tools and tokens to choose from', async () => {
+    fetchStub.resolves(jsonResponse({ tools: [{ name: 'get_sample', write: false }], api_tokens: [{ id: 3 }] }));
+
+    const options = await AgentActionsFetcher.fetchFilterOptions();
+
+    expect(lastCall().url).toEqual('/api/v1/agent_actions/filter_options');
+    expect(options).toEqual({ tools: [{ name: 'get_sample', write: false }], apiTokens: [{ id: 3 }] });
   });
 
   describe('proposals', () => {

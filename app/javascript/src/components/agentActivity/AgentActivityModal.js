@@ -2,27 +2,28 @@ import React, {
   useContext, useEffect, useRef, useState,
 } from 'react';
 import PropTypes from 'prop-types';
-import {
-  Alert, Button, Form, Spinner, ToggleButton, ToggleButtonGroup,
-} from 'react-bootstrap';
+import { Alert, Button, Spinner } from 'react-bootstrap';
 import AppModal from 'src/components/common/AppModal';
 import AgentActionsFetcher from 'src/fetchers/AgentActionsFetcher';
 import AgentActivityStore from 'src/components/agentActivity/agentActivityStore';
 import AgentActionRow from 'src/components/agentActivity/AgentActionRow';
 import AgentSessionHeader, { plural } from 'src/components/agentActivity/AgentSessionHeader';
 import PendingApprovals from 'src/components/agentActivity/PendingApprovals';
+import { AgentActivityFilters, AgentActivityToolbar } from 'src/components/agentActivity/AgentActivityToolbar';
 import ProposalCard from 'src/components/agentActivity/ProposalCard';
 import {
   ApproveAllConfirmation, RejectDialog, RevertConfirmation,
 } from 'src/components/agentActivity/AgentActivityDialogs';
 import {
-  groupBySession, isProposal, recentProposals, reportSummary, replaceActions,
+  NO_FILTERS, emptySearchMessage, filterOptions, groupBySession, hasFilters, isProposal, recentProposals,
+  reportSummary, replaceActions, searchQuery,
 } from 'src/components/agentActivity/agentActivityUtils';
 import { aviatorNavigationWithCollectionId } from 'src/utilities/routesUtils';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 
 const PER_PAGE = 25;
 const PENDING_PER_PAGE = 100;
+const SEARCH_DELAY_MS = 300;
 const EMPTY = {
   actions: [], sessions: [], total: 0, totalCapped: false, nextBeforeId: null, offset: 0,
 };
@@ -34,16 +35,22 @@ const loadFocused = (actionId) => AgentActionsFetcher.fetchAction(actionId).then
     .then((list) => ({ ...EMPTY, actions: [action], sessions: list.sessions, total: 1 }));
 });
 
+// The list filters as fetcher options; the export link takes the same.
+const listFilters = ({
+  sessionId, writeOnly, unreviewedOnly, q, filters,
+}) => ({
+  writeOnly,
+  reviewState: unreviewedOnly ? 'unreviewed' : null,
+  agentSessionId: sessionId,
+  q: q || null,
+  ...filterOptions(filters),
+});
+
 // One page of the log: `cursors` holds the before_id of every page up to the shown one, null for the newest.
-const loadLog = ([actionId, sessionId, writeOnly, unreviewedOnly, cursors]) => (actionId
+const loadLog = ([actionId, options, cursors]) => (actionId
   ? loadFocused(actionId)
-  : AgentActionsFetcher.fetchActions({
-    limit: PER_PAGE,
-    beforeId: cursors[cursors.length - 1],
-    writeOnly,
-    reviewState: unreviewedOnly ? 'unreviewed' : null,
-    agentSessionId: sessionId,
-  }).then((list) => ({ ...list, offset: (cursors.length - 1) * PER_PAGE })));
+  : AgentActionsFetcher.fetchActions({ ...options, limit: PER_PAGE, beforeId: cursors[cursors.length - 1] })
+    .then((list) => ({ ...list, offset: (cursors.length - 1) * PER_PAGE })));
 
 // Open proposals, plus the ones that expired lately so the user still learns about them.
 const loadPending = () => {
@@ -79,9 +86,19 @@ const AgentActivityModal = ({ onNavigate }) => {
   const [{ show, actionId, sessionId }, setStoreState] = useState(AgentActivityStore.getState());
   const [writeOnly, setWriteOnly] = useState(true);
   const [unreviewedOnly, setUnreviewedOnly] = useState(false);
-  const view = JSON.stringify([actionId, sessionId]);
+  const [search, setSearch] = useState('');
+  const [q, setQ] = useState('');
+  const [filters, setFilters] = useState(NO_FILTERS);
+  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [options, setOptions] = useState(null);
+  const filtered = hasFilters(filters);
+  const searching = Boolean(q) || filtered;
+  const listOptions = listFilters({
+    sessionId, writeOnly, unreviewedOnly, q, filters,
+  });
+  const view = JSON.stringify([actionId, listOptions]);
   const [paging, setPaging] = useState({ view, cursors: [null] });
-  // Another action or session starts at the newest page; the cursors of the previous view mean nothing there.
+  // Another action, session, search or filter starts at the newest page; the old cursors mean nothing there.
   const cursors = paging.view === view ? paging.cursors : [null];
   const setCursors = (next) => setPaging({ view, cursors: next });
   const [reloadKey, setReloadKey] = useState(0);
@@ -89,10 +106,10 @@ const AgentActivityModal = ({ onNavigate }) => {
   const [revertRequest, setRevertRequest] = useState(null);
   const [rejecting, setRejecting] = useState(null);
   const [approveAllRequest, setApproveAllRequest] = useState(null);
-  const bodyRef = useRef(null);
+  const scrollerRef = useRef(null);
 
   const log = useKeyedRequest(
-    show ? JSON.stringify([actionId, sessionId, writeOnly, unreviewedOnly, cursors, reloadKey]) : null,
+    show ? JSON.stringify([actionId, listOptions, cursors, reloadKey]) : null,
     loadLog,
   );
   const pending = useKeyedRequest(show && !actionId ? JSON.stringify([reloadKey]) : null, loadPending);
@@ -101,9 +118,14 @@ const AgentActivityModal = ({ onNavigate }) => {
   useEffect(() => AgentActivityStore.subscribe(setStoreState), []);
 
   useEffect(() => {
-    const scroller = bodyRef.current && bodyRef.current.closest('.modal-body');
-    if (scroller) scroller.scrollTop = 0;
-  }, [actionId, sessionId, writeOnly, unreviewedOnly, cursors.length]);
+    if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
+  }, [view, cursors.length]);
+
+  // Typing searches once it pauses; Enter and the clear button search at once.
+  useEffect(() => {
+    const timer = setTimeout(() => setQ(searchQuery(search)), SEARCH_DELAY_MS);
+    return () => clearTimeout(timer);
+  }, [search]);
 
   // A decision or review answers with the action as it is now; both lists show it in place.
   const updateActions = (updated) => {
@@ -115,10 +137,44 @@ const AgentActivityModal = ({ onNavigate }) => {
     title, message: e.message || 'Request failed', level: 'error',
   });
 
+  // The choices of the filter row load once, when it first opens.
+  useEffect(() => {
+    if (!show || !filtersOpen || options) return undefined;
+    let cancelled = false;
+    AgentActionsFetcher.fetchFilterOptions()
+      .then((loaded) => { if (!cancelled) setOptions(loaded); })
+      .catch((e) => {
+        if (!cancelled) {
+          notifications.add({
+            title: 'Could not load the filters', message: e.message || 'Request failed', level: 'error',
+          });
+        }
+      });
+    return () => { cancelled = true; };
+  }, [show, filtersOpen, options, notifications]);
+
   const changeFilter = (apply) => {
     apply();
     setCursors([null]);
     if (actionId) AgentActivityStore.showAll();
+  };
+
+  const applySearch = (text) => changeFilter(() => {
+    setSearch(text);
+    setQ(searchQuery(text));
+  });
+
+  const clearSearchAndFilters = () => changeFilter(() => {
+    setSearch('');
+    setQ('');
+    setFilters(NO_FILTERS);
+  });
+
+  // Escape clears the search before it closes the modal.
+  const handleEscape = (event) => {
+    if (!search) return;
+    event.preventDefault();
+    applySearch('');
   };
 
   // A failed decision usually means the proposal changed meanwhile, e.g. it expired; reload to show that.
@@ -218,64 +274,64 @@ const AgentActivityModal = ({ onNavigate }) => {
     aviatorNavigationWithCollectionId(target.collectionId, target.routeType, target.id, true, true);
   };
 
-  const filters = (
-    <div className="d-flex align-items-center gap-4">
-      <ToggleButtonGroup
-        type="radio"
-        name="agent-activity-scope"
-        size="sm"
-        value={writeOnly ? 'writes' : 'all'}
-        onChange={(value) => changeFilter(() => setWriteOnly(value === 'writes'))}
-      >
-        <ToggleButton id="agent-activity-writes" value="writes" variant="outline-secondary">Writes only</ToggleButton>
-        <ToggleButton id="agent-activity-all" value="all" variant="outline-secondary">All calls</ToggleButton>
-      </ToggleButtonGroup>
-      <Form.Check
-        type="switch"
-        id="agent-activity-unreviewed"
-        label="Unreviewed only"
-        checked={unreviewedOnly}
-        onChange={(event) => changeFilter(() => setUnreviewedOnly(event.target.checked))}
-      />
-      <Button
-        as="a"
-        href={AgentActionsFetcher.exportUrl({ agentSessionId: sessionId })}
-        download
-        size="sm"
-        variant="light"
-        title={sessionId ? 'The log of this session' : 'The log of all your AI agent activity'}
-      >
-        <i className="fa fa-download me-1" />
-        Download log (CSV)
-      </Button>
-    </div>
+  const toolbar = (
+    <AgentActivityToolbar
+      search={search}
+      onSearchChange={(text) => {
+        setSearch(text);
+        if (actionId && searchQuery(text)) AgentActivityStore.showAll();
+      }}
+      onSearchSubmit={() => applySearch(search)}
+      onSearchClear={() => applySearch('')}
+      writeOnly={writeOnly}
+      onWriteOnlyChange={(value) => changeFilter(() => setWriteOnly(value))}
+      unreviewedOnly={unreviewedOnly}
+      onUnreviewedOnlyChange={(value) => changeFilter(() => setUnreviewedOnly(value))}
+      filtersOpen={filtersOpen || filtered}
+      filtersActive={filtered}
+      onToggleFilters={() => setFiltersOpen(!(filtersOpen || filtered))}
+    />
   );
 
   const first = data.actions.length === 0 ? 0 : data.offset + 1;
   const last = data.offset + data.actions.length;
   const total = `${data.total.toLocaleString('en-US')}${data.totalCapped ? '+' : ''}`;
-  const pager = (
-    <div className={`agent-activity__pager${actionId ? ' invisible' : ''}`}>
+  const footer = (
+    <>
+      <div className={`agent-activity__pager${actionId ? ' invisible' : ''}`}>
+        <Button
+          size="sm"
+          variant="light"
+          disabled={loading || cursors.length <= 1}
+          onClick={() => setCursors(cursors.slice(0, -1))}
+        >
+          <i className="fa fa-angle-left me-1" />
+          Newer
+        </Button>
+        <Button
+          size="sm"
+          variant="light"
+          disabled={loading || !data.nextBeforeId}
+          onClick={() => setCursors([...cursors, data.nextBeforeId])}
+        >
+          Older
+          <i className="fa fa-angle-right ms-1" />
+        </Button>
+        <span className="text-body-secondary small">{`${first}–${last} of ${total}`}</span>
+      </div>
       <Button
+        as="a"
+        href={AgentActionsFetcher.exportUrl(listOptions)}
+        download
         size="sm"
         variant="light"
-        disabled={loading || cursors.length <= 1}
-        onClick={() => setCursors(cursors.slice(0, -1))}
+        className={`agent-activity__download${actionId ? ' invisible' : ''}`}
+        title="The listed actions as CSV, newest first, at most 10,000"
       >
-        <i className="fa fa-angle-left me-1" />
-        Newer
+        <i className="fa fa-download me-1" />
+        Download (CSV)
       </Button>
-      <Button
-        size="sm"
-        variant="light"
-        disabled={loading || !data.nextBeforeId}
-        onClick={() => setCursors([...cursors, data.nextBeforeId])}
-      >
-        Older
-        <i className="fa fa-angle-right ms-1" />
-      </Button>
-      <span className="text-body-secondary small">{`${first}–${last} of ${total}`}</span>
-    </div>
+    </>
   );
 
   // The review link an agent hands out lands here: a proposal opens as a card that can be decided on.
@@ -316,6 +372,21 @@ const AgentActivityModal = ({ onNavigate }) => {
     }
     if (data.actions.length === 0) {
       if (loading) return <div className="text-center py-5"><Spinner animation="border" variant="primary" /></div>;
+      if (searching) {
+        return (
+          <div className="agent-activity__empty">
+            <p>{emptySearchMessage({ q, writeOnly, unreviewedOnly })}</p>
+            <div className="d-flex justify-content-center gap-3">
+              {writeOnly && (
+                <Button variant="link" size="sm" onClick={() => changeFilter(() => setWriteOnly(false))}>
+                  Search all calls
+                </Button>
+              )}
+              <Button variant="link" size="sm" onClick={clearSearchAndFilters}>Clear search and filters</Button>
+            </div>
+          </div>
+        );
+      }
       return (
         <div className="agent-activity__empty">
           {unreviewedOnly
@@ -353,7 +424,8 @@ const AgentActivityModal = ({ onNavigate }) => {
   const pendingActions = sessionId
     ? pending.data.actions.filter((action) => action.agent_session_id === sessionId)
     : pending.data.actions;
-  const showPending = !actionId && pendingActions.length > 0;
+  // While searching, matching proposals are listed as rows instead.
+  const showPending = !actionId && !searching && pendingActions.length > 0;
 
   return (
     <>
@@ -361,16 +433,26 @@ const AgentActivityModal = ({ onNavigate }) => {
         show={show}
         onHide={AgentActivityStore.close}
         title="AI agent activity"
-        headerExtra={filters}
         size="xl"
         centered={false}
         className="agent-activity"
         bodyClassName="agent-activity__body"
         showFooter
         closeLabel="Close"
-        extendedFooter={pager}
+        extendedFooter={footer}
+        onEscapeKeyDown={handleEscape}
       >
-        <div ref={bodyRef}>
+        {toolbar}
+        {(filtersOpen || filtered) && (
+          <AgentActivityFilters
+            filters={filters}
+            options={options}
+            active={filtered}
+            onChange={(patch) => changeFilter(() => setFilters({ ...filters, ...patch }))}
+            onClear={() => changeFilter(() => setFilters(NO_FILTERS))}
+          />
+        )}
+        <div ref={scrollerRef} className="agent-activity__scroller">
           {(actionId || sessionId) && (
             <div className="agent-activity__focus">
               {actionId ? 'Showing one action.' : 'Showing one session.'}

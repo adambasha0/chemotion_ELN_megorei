@@ -3,7 +3,8 @@ import {
   argumentFacts, canAccept, canDecide, canRevert, changeKey, changesTotal, elementTarget, expiryText,
   groupBySession, isExpired, isPreview, isProposal, isRemovedByRevert, isRevertedChange, labelFor,
   previewChangesTotal, previewItems, recentProposals, replaceActions, reportHeadline, reportSummary,
-  reviewStateInfo, revertPlan, shortTime, statusInfo, typeLabel, withDetail,
+  reviewStateInfo, revertPlan, shortTime, statusInfo, typeLabel, withDetail, NO_FILTERS, emptySearchMessage,
+  filterOptions, hasFilters, isoDate, searchQuery,
 } from 'src/components/agentActivity/agentActivityUtils';
 
 const write = (overrides = {}) => ({
@@ -391,5 +392,33 @@ describe('agentActivityUtils', () => {
 
       expect(withDetail(approved, detailWhilePending).changes).toHaveLength(2);
     });
+  });
+});
+
+describe('activity search helpers', () => {
+  it('searchQuery trims and folds spaces, and drops a query shorter than two characters', () => {
+    expect([searchQuery('  benz   aldehyde '), searchQuery(' b '), searchQuery(null)])
+      .toEqual(['benz aldehyde', '', '']);
+  });
+
+  it('isoDate gives the picked calendar day', () => {
+    expect([isoDate(new Date(2026, 0, 5, 23, 59)), isoDate(null)]).toEqual(['2026-01-05', null]);
+  });
+
+  it('hasFilters is true once any filter is set', () => {
+    expect([hasFilters(NO_FILTERS), hasFilters({ ...NO_FILTERS, status: 'failed' })]).toEqual([false, true]);
+  });
+
+  it('filterOptions turns the dates into days for the fetcher', () => {
+    expect(filterOptions({ ...NO_FILTERS, apiTokenId: 3, to: new Date(2026, 9, 30) })).toEqual({
+      toolName: null, apiTokenId: 3, status: null, from: null, to: '2026-10-30',
+    });
+  });
+
+  it('emptySearchMessage names what was searched', () => {
+    expect([
+      emptySearchMessage({ q: 'nmr', writeOnly: true, unreviewedOnly: false }),
+      emptySearchMessage({ q: '', writeOnly: false, unreviewedOnly: true }),
+    ]).toEqual(['No writes match "nmr".', 'No unreviewed calls match these filters.']);
   });
 });

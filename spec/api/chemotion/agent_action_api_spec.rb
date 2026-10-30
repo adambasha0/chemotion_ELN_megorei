@@ -151,15 +151,21 @@ describe Chemotion::AgentActionAPI do
   end
 
   describe 'GET /api/v1/agent_actions/filter_options' do
-    it 'offers the tools and tokens of the actions of the user' do
+    it 'offers the tools, writes first, and the tokens of the actions of the user' do
       token = user.api_tokens.create!(name: 'Lab agent')
+      revoked = user.api_tokens.create!(name: 'ChatGPT', revoked_at: 1.day.ago)
       user.api_tokens.create!(name: 'Unused')
       action(tool_name: 'get_sample', api_token: token)
-      action(tool_name: 'create_samples')
+      action(tool_name: 'update_sample', write: true, api_token: revoked)
+      action(tool_name: 'add_comment', write: true)
       action(user: create(:person), tool_name: 'delete_everything')
       get '/api/v1/agent_actions/filter_options'
-      expect(json).to eq('tool_names' => %w[create_samples get_sample],
-                         'api_tokens' => [{ 'id' => token.id, 'name' => 'Lab agent' }])
+      expect(json).to eq(
+        'tools' => [{ 'name' => 'add_comment', 'write' => true }, { 'name' => 'update_sample', 'write' => true },
+                    { 'name' => 'get_sample', 'write' => false }],
+        'api_tokens' => [{ 'id' => revoked.id, 'name' => 'ChatGPT', 'revoked' => true },
+                         { 'id' => token.id, 'name' => 'Lab agent', 'revoked' => false }],
+      )
     end
   end
 

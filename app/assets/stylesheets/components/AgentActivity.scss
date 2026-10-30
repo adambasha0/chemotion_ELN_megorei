@@ -1,9 +1,81 @@
 // AI agent activity modal (src/components/agentActivity).
 .agent-activity {
-  // A fixed height keeps the header filters and the footer pager in place when the list changes length.
+  // A fixed height keeps the toolbar and the footer pager in place when the list changes length; only the
+  // scroller below the toolbar and filter row scrolls.
   .agent-activity__body {
+    display: flex;
+    flex-direction: column;
     height: 70vh;
     max-height: none;
+    overflow-y: visible !important;
+  }
+
+  .agent-activity__scroller {
+    flex: 1 1 auto;
+    min-height: 0;
+    margin-top: 1rem;
+    overflow-y: auto;
+  }
+
+  .agent-activity__toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem 1.5rem;
+  }
+
+  // The clear button is absolutely placed in padding the input always keeps, so it never moves the text.
+  .agent-activity__search {
+    position: relative;
+    flex: 1 1 16rem;
+    max-width: 28rem;
+
+    .form-control {
+      padding-left: 1.875rem;
+      padding-right: 1.875rem;
+    }
+  }
+
+  .agent-activity__search-icon {
+    position: absolute;
+    top: 50%;
+    left: 0.625rem;
+    transform: translateY(-50%);
+    color: var(--bs-secondary-color);
+    pointer-events: none;
+  }
+
+  .agent-activity__search-clear {
+    position: absolute;
+    top: 50%;
+    right: 0.25rem;
+    transform: translateY(-50%);
+    padding: 0.125rem 0.375rem;
+    border: 0;
+    background: none;
+    color: var(--bs-secondary-color);
+  }
+
+  .agent-activity__filters {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+
+    // Fixed widths: picking a value never resizes a control or moves its neighbours.
+    .chemotion-select {
+      width: 11rem;
+    }
+  }
+
+  .agent-activity__dates {
+    width: auto;
+    flex-wrap: nowrap;
+  }
+
+  .agent-activity__download {
+    order: -1;
   }
 
   .agent-activity__pager {

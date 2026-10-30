@@ -352,3 +352,38 @@ export const prettyJson = (value) => {
   if (typeof value === 'string') return value;
   return JSON.stringify(value, null, 2);
 };
+
+// Search and filter row of the activity view.
+export const MIN_QUERY = 2;
+
+export const STATUS_FILTERS = ['succeeded', 'failed', 'pending', 'rejected', 'expired'];
+
+export const NO_FILTERS = {
+  toolName: null, apiTokenId: null, status: null, from: null, to: null,
+};
+
+export const hasFilters = (filters) => Object.keys(NO_FILTERS).some((key) => Boolean(filters[key]));
+
+// The query the server is sent: trimmed, or empty while it is too short to search.
+export const searchQuery = (text) => {
+  const query = (text || '').trim().replace(/\s+/g, ' ');
+  return query.length >= MIN_QUERY ? query : '';
+};
+
+// A picked calendar day as YYYY-MM-DD; the server reads a date-only "to" as the whole day.
+export const isoDate = (date) => {
+  if (!date) return null;
+  const pad = (number) => String(number).padStart(2, '0');
+  return `${date.getFullYear()}-${pad(date.getMonth() + 1)}-${pad(date.getDate())}`;
+};
+
+// The filters as fetcher options.
+export const filterOptions = (filters) => ({
+  toolName: filters.toolName, apiTokenId: filters.apiTokenId, status: filters.status,
+  from: isoDate(filters.from), to: isoDate(filters.to),
+});
+
+export const emptySearchMessage = ({ q, writeOnly, unreviewedOnly }) => {
+  const noun = `${unreviewedOnly ? 'unreviewed ' : ''}${writeOnly ? 'writes' : 'calls'}`;
+  return q ? `No ${noun} match "${q}".` : `No ${noun} match these filters.`;
+};
