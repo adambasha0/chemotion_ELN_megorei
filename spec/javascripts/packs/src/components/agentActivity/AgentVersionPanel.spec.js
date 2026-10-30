@@ -184,6 +184,28 @@ describe('History entries of AI agents', () => {
       expect(wrapper.find('.agent-version-panel__note').text()).toContain("another user's agent token");
     });
 
+    it('has no link to all agent changes without a record', async () => {
+      sinon.stub(AgentActionsFetcher, 'fetchAction').resolves(action);
+      await render({ version: version() });
+
+      expect(wrapper.find('.agent-version-panel__actions button').map((b) => b.text()))
+        .toEqual(['View agent action', 'Revert agent action']);
+    });
+
+    it('links to all agent changes to the record and opens the activity on it', async () => {
+      sinon.stub(AgentActionsFetcher, 'fetchAction').resolves(action);
+      const open = sinon.stub(AgentActivityStore, 'open');
+      const element = { type: 'research_plan', id: 12, label: 'Plan A' };
+      await render({ version: version(), element });
+      const buttons = wrapper.find('.agent-version-panel__actions button');
+
+      expect(buttons.map((b) => b.text()))
+        .toEqual(['All agent changes to this research plan', 'View agent action', 'Revert agent action']);
+      buttons.first().simulate('click');
+
+      expect(open.calledOnceWith({ element })).toBe(true);
+    });
+
     it('offers only View agent action on an agent revert entry', async () => {
       sinon.stub(AgentActionsFetcher, 'fetchAction').resolves({ ...action, review_state: 'reverted' });
       await render({ version: version({ source: 'agent_revert' }) });

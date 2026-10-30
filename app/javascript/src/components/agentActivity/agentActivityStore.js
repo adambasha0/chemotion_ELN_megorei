@@ -2,7 +2,15 @@ import AgentActionsFetcher from 'src/fetchers/AgentActionsFetcher';
 
 // Shared by the navbar badge, the activity modal and the Versions tab, which live in separate React trees.
 const state = {
-  unreviewedCount: 0, pendingCount: 0, show: false, actionId: null, sessionId: null,
+  unreviewedCount: 0,
+  pendingCount: 0,
+  show: false,
+  actionId: null,
+  sessionId: null,
+  element: null,
+  apiTokenId: null,
+  // Counts the opens, so the view can start afresh on each, also when it is already showing that scope.
+  opened: 0,
 };
 const listeners = new Set();
 let pendingRequest = null;
@@ -41,10 +49,18 @@ const refreshCounts = () => {
 
 // @param actionId [Number, null] opens the view on this one action instead of the full list
 // @param sessionId [String, null] opens the view on the actions of this agent session
-const open = ({ actionId = null, sessionId = null } = {}) => {
+// @param element [Object, null] { type, id, label } opens the view on the actions that changed this element;
+//   type is the underscored singular name, e.g. 'research_plan'
+// @param apiTokenId [Number, null] opens the view on the calls of this agent token
+const open = ({
+  actionId = null, sessionId = null, element = null, apiTokenId = null,
+} = {}) => {
   state.show = true;
   state.actionId = actionId;
   state.sessionId = actionId ? null : sessionId;
+  state.element = actionId ? null : element;
+  state.apiTokenId = actionId ? null : apiTokenId;
+  state.opened += 1;
   emit();
 };
 
@@ -52,6 +68,8 @@ const close = () => {
   state.show = false;
   state.actionId = null;
   state.sessionId = null;
+  state.element = null;
+  state.apiTokenId = null;
   emit();
   return refreshCounts();
 };
@@ -59,12 +77,14 @@ const close = () => {
 const showAll = () => {
   state.actionId = null;
   state.sessionId = null;
+  state.element = null;
   emit();
 };
 
 const showSession = (sessionId) => {
   state.actionId = null;
   state.sessionId = sessionId;
+  state.element = null;
   emit();
 };
 
@@ -86,6 +106,9 @@ const reset = () => {
   state.show = false;
   state.actionId = null;
   state.sessionId = null;
+  state.element = null;
+  state.apiTokenId = null;
+  state.opened = 0;
   pendingRequest = null;
   listeners.clear();
 };

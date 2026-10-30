@@ -176,4 +176,24 @@ describe('VersionsTable', () => {
       expect(wrapper.find('AgGridReact').prop('rowData')).toEqual([agentVersion]);
     });
   });
+
+  describe('agent panel', () => {
+    beforeEach(() => sinon.stub(VersionsFetcher, 'fetch').returns(new Promise(() => {})));
+
+    const panelElement = (type, element) => {
+      const wrapper = shallow(
+        <VersionsTable type={type} id={12} element={element} parent={{}} isEdited={false} />
+      );
+      wrapper.setState({ loaded: true, versions: [{ id: 1, source: 'mcp', changes: [] }] });
+      wrapper.instance().onSelectionChanged({ api: { getSelectedRows: () => [{ id: 1 }] } });
+      return wrapper.update().find('AgentVersionPanel').prop('element');
+    };
+
+    it('offers the activity on the record, named by its short label or else its name', () => {
+      expect(panelElement('samples', { short_label: 'CU1-7', name: 'ignored' }))
+        .toEqual({ type: 'sample', id: 12, label: 'CU1-7' });
+      expect(panelElement('research_plans', { name: 'Plan A' }))
+        .toEqual({ type: 'research_plan', id: 12, label: 'Plan A' });
+    });
+  });
 });

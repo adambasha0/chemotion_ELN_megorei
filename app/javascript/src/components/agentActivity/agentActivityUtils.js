@@ -383,6 +383,9 @@ export const filterOptions = (filters) => ({
   from: isoDate(filters.from), to: isoDate(filters.to),
 });
 
+// 'research_plan' -> 'research plan'
+export const elementTypeName = (type) => String(type || '').replace(/_/g, ' ').toLowerCase();
+
 export const emptySearchMessage = ({ q, writeOnly, unreviewedOnly }) => {
   const noun = `${unreviewedOnly ? 'unreviewed ' : ''}${writeOnly ? 'writes' : 'calls'}`;
   return q ? `No ${noun} match "${q}".` : `No ${noun} match these filters.`;

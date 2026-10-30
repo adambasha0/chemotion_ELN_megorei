@@ -107,6 +107,149 @@ describe('AgentActivityModal', () => {
     expect(pagerText()).toEqual('1–25 of 10,000+');
   });
 
+  describe('element scope', () => {
+    const sample = { type: 'sample', id: 7, label: 'CU1-7' };
+    const openOn = async (scope) => {
+      act(() => { AgentActivityStore.open(scope); });
+      await settle();
+    };
+    const focus = () => wrapper.find('.agent-activity__focus');
+
+    it('asks for the actions that changed the element, in the list and the CSV download', async () => {
+      await openOn({ element: sample });
+
+      expect(logCalls().pop()).toMatchObject({ elementType: 'sample', elementId: 7, beforeId: null });
+      expect(focus().text()).toEqual(
+        'Showing changes to sample CU1-7 and its analyses, files and comments.Show all activity',
+      );
+      expect(wrapper.find('a[download]').prop('href')).toContain('&element_type=sample&element_id=7');
+    });
+
+    it('names the type in words and falls back to the id without a label', async () => {
+      await openOn({ element: { type: 'research_plan', id: 12 } });
+
+      expect(focus().text()).toContain('Showing changes to research plan 12 and its');
+    });
+
+    it('hides the pending proposals', async () => {
+      fetchActions.callsFake((options) => Promise.resolve(options.status === 'pending'
+        ? { ...page(0, 0, null), actions: [{ ...read(5), status: 'pending', write: true }] }
+        : page(100, 25, 76)));
+      act(() => { AgentActivityStore.close(); });
+      await settle();
+      await openOn({});
+      expect(wrapper.find('PendingApprovals').exists()).toBe(true);
+
+      await openOn({ element: sample });
+
+      expect(wrapper.find('PendingApprovals').exists()).toBe(false);
+    });
+
+    it('says so when nothing changed the element yet', async () => {
+      fetchActions.callsFake(() => Promise.resolve(page(0, 0, null)));
+
+      await openOn({ element: { type: 'device_description', id: 3, label: 'DD-3' } });
+
+      expect(wrapper.find('.agent-activity__empty').text())
+        .toEqual('No AI agent changes to this device description yet.');
+    });
+
+    it('drops the element for Show all activity', async () => {
+      await openOn({ element: sample });
+
+      focus().find('button').simulate('click');
+      await settle();
+
+      expect(logCalls().pop().elementType).toBeNull();
+      expect(focus().exists()).toBe(false);
+      expect(wrapper.find('a[download]').prop('href')).not.toContain('element_type');
+    });
+
+    it('keeps the search and the filters inside the element', async () => {
+      await openOn({ element: sample });
+
+      wrapper.find('input#agent-activity-unreviewed').simulate('change', { target: { checked: true } });
+      await settle();
+
+      expect(logCalls().pop()).toMatchObject({ elementType: 'sample', elementId: 7, reviewState: 'unreviewed' });
+      expect(focus().exists()).toBe(true);
+    });
+  });
+
+  describe('opening', () => {
+    const searchBox = () => wrapper.find('input#agent-activity-search');
+    const open = async (scope) => {
+      act(() => { AgentActivityStore.open(scope); });
+      await settle();
+    };
+
+    beforeEach(() => {
+      sinon.stub(AgentActionsFetcher, 'fetchFilterOptions').resolves({
+        tools: [{ name: 'update_sample', write: true }],
+        apiTokens: [{ id: 3, name: 'ChatGPT', revoked: false }],
+      });
+    });
+
+    it('starts a fresh view on each open and keeps the scope toggles', async () => {
+      searchBox().simulate('change', { target: { value: 'nmr' } });
+      searchBox().simulate('keydown', { key: 'Enter' });
+      wrapper.find('input#agent-activity-unreviewed').simulate('change', { target: { checked: true } });
+      wrapper.find('button.agent-activity__filters-toggle').simulate('click');
+      await settle();
+      act(() => { wrapper.find('AgentActivityFilters').prop('onChange')({ toolName: 'update_sample' }); });
+      await settle();
+      expect(logCalls().pop()).toMatchObject({ q: 'nmr', toolName: 'update_sample', reviewState: 'unreviewed' });
+
+      await open({ element: { type: 'sample', id: 7, label: 'CU1-7' } });
+
+      expect(searchBox().prop('value')).toEqual('');
+      expect(wrapper.find('#agent-activity-filters').exists()).toBe(false);
+      expect(logCalls().pop()).toMatchObject({
+        q: null, toolName: null, elementType: 'sample', reviewState: 'unreviewed', writeOnly: true,
+      });
+    });
+
+    it('starts afresh when it reopens on the scope it already shows', async () => {
+      const scope = { element: { type: 'sample', id: 7, label: 'CU1-7' } };
+      await open(scope);
+      searchBox().simulate('change', { target: { value: 'nmr' } });
+      searchBox().simulate('keydown', { key: 'Enter' });
+      await settle();
+      expect(logCalls().pop().q).toEqual('nmr');
+
+      await open(scope);
+
+      expect([searchBox().prop('value'), logCalls().pop().q]).toEqual(['', null]);
+    });
+
+    it('opens on the calls of one agent token, with the filter row open', async () => {
+      await open({ apiTokenId: 3 });
+
+      expect(logCalls().pop()).toMatchObject({ apiTokenId: 3, elementType: null, beforeId: null });
+      expect(wrapper.find('#agent-activity-filters').exists()).toBe(true);
+      expect(wrapper.find('a[download]').prop('href')).toContain('&api_token_id=3');
+      expect(wrapper.find('AgentActivityFilters').prop('filters')).toMatchObject({ apiTokenId: 3 });
+
+      await open();
+
+      expect(wrapper.find('#agent-activity-filters').exists()).toBe(false);
+      expect(logCalls().pop().apiTokenId).toBeNull();
+    });
+
+    it('asks once when the store opens outside of React', async () => {
+      await open();
+      searchBox().simulate('change', { target: { value: 'nmr' } });
+      searchBox().simulate('keydown', { key: 'Enter' });
+      await settle();
+      const before = logCalls().length;
+
+      AgentActivityStore.open({ apiTokenId: 3 });
+      await settle();
+
+      expect(logCalls().slice(before)).toEqual([expect.objectContaining({ apiTokenId: 3, q: null })]);
+    });
+  });
+
   describe('search', () => {
     const searchBox = () => wrapper.find('input#agent-activity-search');
     const type = (text) => searchBox().simulate('change', { target: { value: text } });

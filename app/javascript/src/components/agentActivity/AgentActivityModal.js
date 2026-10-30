@@ -1,6 +1,7 @@
 import React, {
   useContext, useEffect, useRef, useState,
 } from 'react';
+import { unstable_batchedUpdates as batchedUpdates } from 'react-dom';
 import PropTypes from 'prop-types';
 import { Alert, Button, Spinner } from 'react-bootstrap';
 import AppModal from 'src/components/common/AppModal';
@@ -15,8 +16,8 @@ import {
   ApproveAllConfirmation, RejectDialog, RevertConfirmation,
 } from 'src/components/agentActivity/AgentActivityDialogs';
 import {
-  NO_FILTERS, emptySearchMessage, filterOptions, groupBySession, hasFilters, isProposal, recentProposals,
-  reportSummary, replaceActions, searchQuery,
+  NO_FILTERS, elementTypeName, emptySearchMessage, filterOptions, groupBySession, hasFilters, isProposal,
+  recentProposals, reportSummary, replaceActions, searchQuery,
 } from 'src/components/agentActivity/agentActivityUtils';
 import { aviatorNavigationWithCollectionId } from 'src/utilities/routesUtils';
 import { StoreContext } from 'src/stores/mobx/RootStore';
@@ -37,11 +38,13 @@ const loadFocused = (actionId) => AgentActionsFetcher.fetchAction(actionId).then
 
 // The list filters as fetcher options; the export link takes the same.
 const listFilters = ({
-  sessionId, writeOnly, unreviewedOnly, q, filters,
+  sessionId, element, writeOnly, unreviewedOnly, q, filters,
 }) => ({
   writeOnly,
   reviewState: unreviewedOnly ? 'unreviewed' : null,
   agentSessionId: sessionId,
+  elementType: element ? element.type : null,
+  elementId: element ? element.id : null,
   q: q || null,
   ...filterOptions(filters),
 });
@@ -83,18 +86,22 @@ const useKeyedRequest = (key, loader) => {
 
 const AgentActivityModal = ({ onNavigate }) => {
   const { notifications } = useContext(StoreContext);
-  const [{ show, actionId, sessionId }, setStoreState] = useState(AgentActivityStore.getState());
+  const [storeState, setStoreState] = useState(AgentActivityStore.getState);
+  const {
+    show, actionId, sessionId, element,
+  } = storeState;
+  const lastOpened = useRef(storeState.opened);
   const [writeOnly, setWriteOnly] = useState(true);
   const [unreviewedOnly, setUnreviewedOnly] = useState(false);
   const [search, setSearch] = useState('');
   const [q, setQ] = useState('');
-  const [filters, setFilters] = useState(NO_FILTERS);
-  const [filtersOpen, setFiltersOpen] = useState(false);
+  const [filters, setFilters] = useState({ ...NO_FILTERS, apiTokenId: storeState.apiTokenId });
+  const [filtersOpen, setFiltersOpen] = useState(storeState.apiTokenId != null);
   const [options, setOptions] = useState(null);
   const filtered = hasFilters(filters);
   const searching = Boolean(q) || filtered;
   const listOptions = listFilters({
-    sessionId, writeOnly, unreviewedOnly, q, filters,
+    sessionId, element, writeOnly, unreviewedOnly, q, filters,
   });
   const view = JSON.stringify([actionId, listOptions]);
   const [paging, setPaging] = useState({ view, cursors: [null] });
@@ -115,7 +122,17 @@ const AgentActivityModal = ({ onNavigate }) => {
   const pending = useKeyedRequest(show && !actionId ? JSON.stringify([reloadKey]) : null, loadPending);
   const { data, error, loading } = log;
 
-  useEffect(() => AgentActivityStore.subscribe(setStoreState), []);
+  // Each open starts with a clean search and the filters of its scope; batched, as the store may be
+  // opened from outside React.
+  useEffect(() => AgentActivityStore.subscribe((snapshot) => batchedUpdates(() => {
+    setStoreState(snapshot);
+    if (snapshot.opened === lastOpened.current) return;
+    lastOpened.current = snapshot.opened;
+    setSearch('');
+    setQ('');
+    setFilters({ ...NO_FILTERS, apiTokenId: snapshot.apiTokenId });
+    setFiltersOpen(snapshot.apiTokenId != null);
+  })), []);
 
   useEffect(() => {
     if (scrollerRef.current) scrollerRef.current.scrollTop = 0;
@@ -361,6 +378,12 @@ const AgentActivityModal = ({ onNavigate }) => {
       />
     ));
 
+  const emptyMessage = () => {
+    if (unreviewedOnly) return 'Nothing to review.';
+    if (element) return `No AI agent changes to this ${elementTypeName(element.type)} yet.`;
+    return 'No agent activity yet. Each call an AI agent makes with one of your API tokens is listed here.';
+  };
+
   const renderLog = () => {
     if (error) {
       return (
@@ -387,13 +410,7 @@ const AgentActivityModal = ({ onNavigate }) => {
           </div>
         );
       }
-      return (
-        <div className="agent-activity__empty">
-          {unreviewedOnly
-            ? 'Nothing to review.'
-            : 'No agent activity yet. Each call an AI agent makes with one of your API tokens is listed here.'}
-        </div>
-      );
+      return <div className="agent-activity__empty">{emptyMessage()}</div>;
     }
     return groupBySession(data.actions, data.sessions).map((group) => (
       <section key={group.key} className="agent-session">
@@ -425,7 +442,15 @@ const AgentActivityModal = ({ onNavigate }) => {
     ? pending.data.actions.filter((action) => action.agent_session_id === sessionId)
     : pending.data.actions;
   // While searching, matching proposals are listed as rows instead.
-  const showPending = !actionId && !searching && pendingActions.length > 0;
+  const showPending = !actionId && !element && !searching && pendingActions.length > 0;
+
+  let focusText = 'Showing one session.';
+  if (actionId) {
+    focusText = 'Showing one action.';
+  } else if (element) {
+    focusText = `Showing changes to ${elementTypeName(element.type)} ${element.label || element.id}`
+      + ' and its analyses, files and comments.';
+  }
 
   return (
     <>
@@ -453,9 +478,9 @@ const AgentActivityModal = ({ onNavigate }) => {
           />
         )}
         <div ref={scrollerRef} className="agent-activity__scroller">
-          {(actionId || sessionId) && (
+          {(actionId || sessionId || element) && (
             <div className="agent-activity__focus">
-              {actionId ? 'Showing one action.' : 'Showing one session.'}
+              {focusText}
               <Button variant="link" size="sm" className="p-0 ms-2 align-baseline" onClick={AgentActivityStore.showAll}>
                 Show all activity
               </Button>

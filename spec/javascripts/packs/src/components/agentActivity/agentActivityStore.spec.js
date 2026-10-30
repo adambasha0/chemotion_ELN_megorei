@@ -48,7 +48,69 @@ describe('agentActivityStore', () => {
     await AgentActivityStore.close();
 
     expect(AgentActivityStore.getState()).toEqual({
-      unreviewedCount: 3, pendingCount: 1, show: false, actionId: null, sessionId: null,
+      unreviewedCount: 3,
+      pendingCount: 1,
+      show: false,
+      actionId: null,
+      sessionId: null,
+      element: null,
+      apiTokenId: null,
+      opened: 1,
+    });
+  });
+
+  describe('scopes', () => {
+    const sample = { type: 'sample', id: 7, label: 'CU1-7' };
+
+    beforeEach(() => countStub.resolves({ unreviewed: 0, pending: 0 }));
+
+    it('opens on an element or on an agent token', () => {
+      AgentActivityStore.open({ element: sample });
+      expect(AgentActivityStore.getState()).toMatchObject({
+        show: true, element: sample, apiTokenId: null, actionId: null,
+      });
+
+      AgentActivityStore.open({ apiTokenId: 3 });
+      expect(AgentActivityStore.getState()).toMatchObject({ show: true, element: null, apiTokenId: 3 });
+    });
+
+    it('counts every open, also of the scope it already shows', () => {
+      expect(AgentActivityStore.getState().opened).toEqual(0);
+
+      AgentActivityStore.open({ element: sample });
+      AgentActivityStore.open({ element: sample });
+      AgentActivityStore.showAll();
+      AgentActivityStore.open();
+
+      expect(AgentActivityStore.getState().opened).toEqual(3);
+    });
+
+    it('lets an action replace the element and the token', () => {
+      AgentActivityStore.open({
+        actionId: 4, element: sample, sessionId: '9f1c', apiTokenId: 3,
+      });
+
+      expect(AgentActivityStore.getState()).toMatchObject({
+        actionId: 4, sessionId: null, element: null, apiTokenId: null,
+      });
+    });
+
+    it('drops the element for the full list or a session', () => {
+      AgentActivityStore.open({ element: sample, apiTokenId: 3 });
+      AgentActivityStore.showAll();
+      expect(AgentActivityStore.getState()).toMatchObject({ element: null, apiTokenId: 3 });
+
+      AgentActivityStore.open({ element: sample });
+      AgentActivityStore.showSession('9f1c');
+      expect(AgentActivityStore.getState()).toMatchObject({ element: null, sessionId: '9f1c' });
+    });
+
+    it('closing drops the element and the token', async () => {
+      AgentActivityStore.open({ element: sample, apiTokenId: 3 });
+
+      await AgentActivityStore.close();
+
+      expect(AgentActivityStore.getState()).toMatchObject({ show: false, element: null, apiTokenId: null });
     });
   });
 

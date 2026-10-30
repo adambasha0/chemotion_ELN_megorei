@@ -424,7 +424,12 @@ export const AgentTokenScope = ({ token }) => (
     <span className="text-body-secondary" title={collectionsTitle(token.agent_collections) || undefined}>
       {scopeSummary(token.agent_permissions)}
     </span>
-    <Button variant="link" size="sm" className="p-0 ms-2 align-baseline" onClick={() => AgentActivityStore.open()}>
+    <Button
+      variant="link"
+      size="sm"
+      className="p-0 ms-2 align-baseline"
+      onClick={() => AgentActivityStore.open({ apiTokenId: token.id })}
+    >
       Activity
     </Button>
   </div>
@@ -432,6 +437,7 @@ export const AgentTokenScope = ({ token }) => (
 
 AgentTokenScope.propTypes = {
   token: PropTypes.shape({
+    id: PropTypes.number,
     agent_permissions: PropTypes.shape({}),
     agent_collections: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.number, label: PropTypes.string })),
   }).isRequired,

@@ -206,7 +206,9 @@ export default class VersionsTable extends Component {
     const {
       versions, page, pages, TableChangesId, renderRevertView, agentOnly, agentPanel, loaded
     } = this.state;
-    const { isEdited, element, type } = this.props;
+    const {
+      isEdited, element, type, id
+    } = this.props;
     const entityType = type.slice(0, -1);
 
     if (element.isNew) {
@@ -303,7 +305,12 @@ export default class VersionsTable extends Component {
           {pagination()}
         </div>
         {agentPanel && (
-          <AgentVersionPanel key={agentPanel.key} version={agentPanel.version} onReverted={this.handleAgentReverted} />
+          <AgentVersionPanel
+            key={agentPanel.key}
+            version={agentPanel.version}
+            element={{ type: entityType, id, label: element.short_label || element.name }}
+            onReverted={this.handleAgentReverted}
+          />
         )}
         {TableChangesId !== -1 && (
           <VersionsTableChanges

@@ -317,7 +317,7 @@ describe('TokenList', () => {
     expect(wrapper.find('tbody tr').at(1).find('button').text()).toEqual('Revoke');
   });
 
-  it('opens the agent activity from the Activity link', () => {
+  it('opens the agent activity on the calls of the token from its Activity link', () => {
     const open = sinon.stub(AgentActivityStore, 'open');
     const wrapper = mount(React.createElement(TokenList, {
       tokens, onRevoke: sinon.spy(), onEditAgentToken: sinon.spy(),
@@ -325,7 +325,7 @@ describe('TokenList', () => {
 
     wrapper.find('.auth-token__agent button').first().simulate('click');
 
-    expect(open.calledOnce).toBe(true);
+    expect(open.calledOnceWith({ apiTokenId: 2 })).toBe(true);
   });
 
   it('names a connected app and its last use', () => {
