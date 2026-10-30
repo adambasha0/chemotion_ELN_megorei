@@ -279,5 +279,30 @@ RSpec.describe Mcp::Permissions do
     it 'gives unrestricted access all calls of the user' do
       expect(described_class.unrestricted.readable_actions(user).count).to eq 3
     end
+
+    context 'with a connected app' do
+      let(:token) { grant(user, app('App')) }
+
+      def app(name)
+        OauthClient.find_or_create_by!(client_id: "dcr_#{name.parameterize}") do |client|
+          client.assign_attributes(registration_type: 'dcr', client_name: name, application_type: 'web',
+                                   redirect_uris: ['https://app.example/callback'])
+        end
+      end
+
+      def grant(grantee, client)
+        grantee.api_tokens.create!(name: client.client_name, oauth_client: client, agent_permissions: config)
+      end
+
+      it 'counts every grant of the app as one agent, revoked grants included' do
+        earlier = grant(user, app('App'))
+        earlier_call = AgentAction.create!(user: user, api_token: earlier, tool_name: 'get_sample')
+        earlier.revoke!
+        AgentAction.create!(user: owner, api_token: grant(owner, app('App')), tool_name: 'get_sample')
+        AgentAction.create!(user: user, api_token: grant(user, app('Other')), tool_name: 'get_sample')
+
+        expect(permissions.readable_actions(user)).to contain_exactly(own, earlier_call)
+      end
+    end
   end
 end

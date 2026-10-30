@@ -88,12 +88,13 @@ module Mcp
       collection_ids.select { |id| collection_grants.key?(id) }
     end
 
-    # The user's agent action log as this agent may read it: a restricted token sees only the calls made with it.
+    # The user's agent action log as this agent may read it: a restricted token sees only the calls of its own
+    # lineage (cf. ApiToken#agent_lineage).
     def readable_actions(user)
       actions = AgentAction.for_user(user)
       return actions unless restricted?
 
-      api_token ? actions.where(api_token_id: api_token.id) : actions.none
+      api_token ? actions.where(api_token_id: api_token.agent_lineage.select(:id)) : actions.none
     end
 
     private

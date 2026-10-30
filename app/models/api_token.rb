@@ -97,6 +97,13 @@ class ApiToken < ApplicationRecord
     oauth_client_id.present?
   end
 
+  # The tokens whose calls count as this agent's own. A connected app is one agent across all its grants, so a
+  # reconnect, or a grant revoked for a reused refresh token, keeps the calls made before.
+  # @return [ActiveRecord::Relation<ApiToken>]
+  def agent_lineage
+    connected_app? ? ApiToken.where(user_id: user_id, oauth_client_id: oauth_client_id) : ApiToken.where(id: id)
+  end
+
   # Records use at most once per LAST_USED_PRECISION.
   def touch_last_used!
     return if last_used_at&.after?(LAST_USED_PRECISION.ago)
