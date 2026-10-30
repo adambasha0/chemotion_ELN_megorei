@@ -261,4 +261,23 @@ RSpec.describe Mcp::Permissions do
       end
     end
   end
+
+  describe '#readable_actions' do
+    let!(:own) { AgentAction.create!(user: user, api_token: token, tool_name: 'get_sample') }
+
+    before do
+      other_token = user.api_tokens.create!(name: 'other agent', agent_permissions: config)
+      AgentAction.create!(user: user, api_token: other_token, tool_name: 'get_sample')
+      AgentAction.create!(user: user, tool_name: 'get_sample')
+      AgentAction.create!(user: owner, tool_name: 'get_sample')
+    end
+
+    it 'gives an agent token only its own calls' do
+      expect(permissions.readable_actions(user)).to contain_exactly(own)
+    end
+
+    it 'gives unrestricted access all calls of the user' do
+      expect(described_class.unrestricted.readable_actions(user).count).to eq 3
+    end
+  end
 end

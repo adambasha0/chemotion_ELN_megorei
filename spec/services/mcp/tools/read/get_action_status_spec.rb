@@ -39,4 +39,23 @@ RSpec.describe Mcp::Tools::Read::GetActionStatus do
     record = action(user: other_user)
     expect(tool_error('get_action_status', 'action_id' => record.id)).to eq "Action #{record.id} not found"
   end
+
+  describe 'with an agent token' do
+    let(:config) { { access: 'read', collections: { mode: 'all' } } }
+    let(:token) { user.api_tokens.create!(name: 'agent', agent_permissions: config) }
+    let(:other_token) { user.api_tokens.create!(name: 'other agent', agent_permissions: config) }
+    let(:agent) { Mcp::Server.new(user: user, api_token: token) }
+
+    it 'returns an action of the same token' do
+      record = action(api_token: token)
+      expect(tool_data('get_action_status', { 'action_id' => record.id }, as: agent)).to include(action_id: record.id)
+    end
+
+    it 'hides the actions of other tokens and of the browser session' do
+      [action(api_token: other_token), action].each do |record|
+        expect(tool_error('get_action_status', { 'action_id' => record.id }, as: agent))
+          .to eq "Action #{record.id} not found"
+      end
+    end
+  end
 end
