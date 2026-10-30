@@ -52,6 +52,13 @@ RSpec.describe Mcp::Tools::Read::LogVisibility do
     expect(visible).to match_array(kept.map(&:id))
   end
 
+  it 'places a molecule by the samples that use it, as get_structure_image does' do
+    image_of = ->(sample) { { 'element_type' => 'molecule', 'id' => sample.molecule_id } }
+    kept = action(tool_name: 'get_structure_image', arguments: image_of.call(in_scope))
+    action(tool_name: 'get_structure_image', arguments: image_of.call(out_of_scope))
+    expect(visible).to eq [kept.id]
+  end
+
   it 'places analyses, files and comments by the element they are on' do
     kept = changed('Container', analysis_on(in_scope).id)
     dataset = create(:container, container_type: 'dataset', parent: analysis_on(out_of_scope))

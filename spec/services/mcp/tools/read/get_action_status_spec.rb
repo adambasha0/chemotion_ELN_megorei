@@ -18,6 +18,17 @@ RSpec.describe Mcp::Tools::Read::GetActionStatus do
     )
   end
 
+  it 'returns no result for a read, since it may name records the agent can no longer read' do
+    record = action(tool_name: 'list_collections', write: false, result_summary: { 'own' => [{ 'label' => 'B' }] })
+    data = tool_data('get_action_status', 'action_id' => record.id)
+    expect(data.slice(:status, :result, :changes)).to eq(status: 'succeeded')
+  end
+
+  it 'hides the calls of the log tools, like search_agent_activity does' do
+    record = action(tool_name: 'search_agent_activity', write: false, result_summary: { 'hits' => [] })
+    expect(tool_error('get_action_status', 'action_id' => record.id)).to eq "Action #{record.id} not found"
+  end
+
   it 'reports a pending proposal without a result' do
     record = action(status: 'pending', expires_at: 1.day.from_now, result_summary: { 'id' => 7 })
     data = tool_data('get_action_status', 'action_id' => record.id)

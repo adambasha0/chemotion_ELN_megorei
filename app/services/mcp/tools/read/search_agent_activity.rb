@@ -14,8 +14,6 @@ module Mcp
         SCAN_LIMIT = 500
         MAX_CHANGES = 10
         MAX_MESSAGE = 300
-        # Calls that only look at the log; listing them would bury the calls that did something.
-        LOG_TOOLS = %w[search_agent_activity get_action_status].freeze
         STATUSES = AgentAction::STATUSES - %w[running]
 
         tool 'search_agent_activity',

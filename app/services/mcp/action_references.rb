@@ -22,9 +22,10 @@ module Mcp
       'update_reaction' => 'reaction', 'append_observation' => 'reaction', 'get_research_plan' => 'research_plan',
       'create_analysis' => 'sample', 'get_analyses' => 'sample', 'get_structure_image' => 'sample'
     }.freeze
-    ELEMENT_MODELS = { 'sample' => 'Sample', 'reaction' => 'Reaction', 'research_plan' => 'ResearchPlan' }.freeze
-    # Molecules belong to no collection; the other ids name the agent's own log, uploads or reaction variations.
-    UNSCOPED_TYPES = %w[molecule].freeze
+    # A molecule belongs to no collection and is placed by the samples that use it.
+    ELEMENT_MODELS = { 'sample' => 'Sample', 'reaction' => 'Reaction', 'research_plan' => 'ResearchPlan',
+                       'molecule' => 'Molecule' }.freeze
+    # These ids name the agent's own log, uploads or reaction variations.
     UNSCOPED_KEYS = %w[action_id before_id upload_id variation_ids].freeze
     ID_KEY = /(\A|_)ids?\z/.freeze
 
@@ -79,8 +80,6 @@ module Mcp
     end
 
     def element_refs(type, value)
-      return [] if UNSCOPED_TYPES.include?(type)
-
       model = ELEMENT_MODELS[type] || raise(Unplaced)
       ids(value).map { |id| Ref.new(model, id, false) }
     end

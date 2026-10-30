@@ -10,6 +10,9 @@ module Mcp
       module LogVisibility
         MODEL_TYPES = ReadTool::ELEMENT_TYPES.to_h { |type, config| [config[:model], type] }.freeze
         OWNED_TYPES = %w[Container Attachment Comment].freeze
+        # Calls that only look at the log: they would bury the calls that did something, and their results show
+        # calls that may be hidden now.
+        LOG_TOOLS = %w[search_agent_activity get_action_status].freeze
         CONTAINER_ROOTS = <<~SQL.squish
           WITH RECURSIVE chain(start_id, parent_id, containable_type, containable_id) AS (
             SELECT id, parent_id, containable_type, containable_id FROM containers
@@ -81,7 +84,8 @@ module Mcp
           keys = MODEL_TYPES.flat_map do |model, type|
             reachable_elements(type, (by_type.fetch(model, []) + wanted.fetch(model, [])).uniq).map { |id| [model, id] }
           end
-          (keys + reachable_collections(by_type.fetch('Collection', []))).index_with(true)
+          (keys + reachable_collections(by_type.fetch('Collection', [])) +
+            reachable_molecules(by_type.fetch('Molecule', []))).index_with(true)
         end
 
         def reachable_elements(type, ids)
@@ -90,6 +94,14 @@ module Mcp
 
         def reachable_collections(ids)
           ids.empty? ? [] : (readable_collection_ids & ids).map { |id| ['Collection', id] }
+        end
+
+        # Cf. GetStructureImage#locate_molecule: a molecule is readable through a full-detail sample that uses it.
+        def reachable_molecules(ids)
+          return [] if ids.empty?
+
+          samples = elements_in('sample', full_detail_collection_ids('sample'))
+          samples.where(molecule_id: ids).distinct.pluck(:molecule_id).map { |id| ['Molecule', id] }
         end
 
         # @return [Array<Array(String, Integer)>] the named elements and collections that still exist

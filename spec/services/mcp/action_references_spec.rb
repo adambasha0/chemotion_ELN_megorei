@@ -26,7 +26,7 @@ RSpec.describe Mcp::ActionReferences do
     expect([refs(tool_name: 'add_comment', arguments: { 'element_type' => 'research_plan', 'id' => 2 }),
             refs(tool_name: 'get_reaction', arguments: { 'id' => 2 }),
             refs(tool_name: 'get_structure_image', arguments: { 'element_type' => 'molecule', 'id' => 2 })])
-      .to eq [[['ResearchPlan', 2, false]], [['Reaction', 2, false]], []]
+      .to eq [[['ResearchPlan', 2, false]], [['Reaction', 2, false]], [['Molecule', 2, false]]]
   end
 
   it 'ignores ids that name no lab record and values that are no id' do
