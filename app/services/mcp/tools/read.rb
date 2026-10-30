@@ -7,7 +7,7 @@ module Mcp
       ALL = [
         ListCollections, ListElements, SearchElements, GetSample, GetReaction, GetResearchPlan,
         GetStructureImage, GetAnalyses, GetSafetyData, GetActionStatus, SearchText, SearchStructure,
-        SearchAgentActivity
+        SearchAgentActivity, SearchAdvanced
       ].freeze
     end
   end
