@@ -97,6 +97,15 @@ describe Chemotion::AgentActionAPI do
       expect([json['agent_actions'].pluck('id'), json['total']]).to eq [[found.id], 1]
     end
 
+    it 'says where a search matched, and only for a search' do
+      action(arguments: { 'name' => 'Benzaldehyde batch B' })
+      get '/api/v1/agent_actions', params: { q: 'batch', write_only: false }
+      first = json['agent_actions'].first['match']
+      get '/api/v1/agent_actions', params: { write_only: false }
+      expect([first, JSON.parse(response.body)['agent_actions'].first.key?('match')])
+        .to eq [{ 'field' => 'arguments', 'snippet' => 'Benzaldehyde [[batch]] B' }, false]
+    end
+
     it 'filters by tool and date' do
       found = action(tool_name: 'get_sample', created_at: Time.zone.parse('2026-01-05 18:00'))
       action(tool_name: 'get_sample', created_at: Time.zone.parse('2026-01-06 08:00'))

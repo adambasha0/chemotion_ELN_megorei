@@ -3,8 +3,8 @@ import PropTypes from 'prop-types';
 import { Badge, Button } from 'react-bootstrap';
 import {
   canAccept, canRevert, changeKey, changesTotal, elementTarget, formatTime, hasChanges, historyReverts,
-  isRemovedByRevert, isRevertedChange, labelFor, outcomeEntries, prettyJson, reportHeadline, reviewStateInfo,
-  shortTime, statusInfo, typeLabel,
+  isRemovedByRevert, isRevertedChange, labelFor, matchLine, outcomeEntries, prettyJson, reportHeadline,
+  reviewStateInfo, shortTime, statusInfo, typeLabel,
 } from 'src/components/agentActivity/agentActivityUtils';
 import useActionDetail from 'src/components/agentActivity/useActionDetail';
 
@@ -50,6 +50,7 @@ export const actionShape = PropTypes.shape({
   rejection_reason: PropTypes.string,
   tool_title: PropTypes.string,
   can_always_allow: PropTypes.bool,
+  match: PropTypes.shape({ field: PropTypes.string, snippet: PropTypes.string }),
 });
 
 export const StatusIcon = ({ status }) => {
@@ -223,6 +224,24 @@ ActionDetails.propTypes = {
 };
 
 // Details of a listed action while its full version loads, or why it could not.
+// The words of a search, marked in the text where they matched.
+export const MatchLine = ({ action }) => {
+  const line = matchLine(action);
+  if (!line) return null;
+  return (
+    <div className="agent-action__match" title={line.segments.map((segment) => segment.text).join('')}>
+      {`${line.label}: `}
+      {line.segments.map((segment) => (segment.marked
+        ? <mark key={segment.start}>{segment.text}</mark>
+        : <React.Fragment key={segment.start}>{segment.text}</React.Fragment>))}
+    </div>
+  );
+};
+
+MatchLine.propTypes = {
+  action: actionShape.isRequired,
+};
+
 export const DetailState = ({ detail, expanded }) => {
   if (detail.error) {
     return (
@@ -337,6 +356,7 @@ const AgentActionRow = ({
           <i className={`fa fa-angle-${expanded ? 'up' : 'down'} ms-1`} />
         </Button>
       </div>
+      <MatchLine action={action} />
       <RevertReport action={detail.action} />
       <DetailState detail={detail} expanded={expanded} />
     </div>

@@ -207,6 +207,22 @@
     font-size: 0.92857143rem;
   }
 
+  // One line: the snippet is cut at the row's width; its title holds the whole text.
+  &__match {
+    margin-top: 0.125rem;
+    padding-left: calc(1.28571429rem + 0.75rem);
+    font-size: 0.85714286rem;
+    color: var(--bs-secondary-color);
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+
+    mark {
+      padding: 0;
+      color: var(--bs-body-color);
+    }
+  }
+
   &__report {
     margin-top: 0.5rem;
     margin-left: calc(1.28571429rem + 0.75rem);

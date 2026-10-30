@@ -57,7 +57,8 @@ module Chemotion
     end
 
     namespace :agent_actions do
-      desc 'List the AI agent actions of the current user, newest first; next pages continue before next_before_id'
+      desc 'List the AI agent actions of the current user, newest first; next pages continue before next_before_id. ' \
+           'With q, each action says where the words matched'
       params do
         use :agent_action_filters
         optional :limit, type: Integer, default: 25, values: 1..100
@@ -72,8 +73,10 @@ module Chemotion
         total = actions.limit(TOTAL_CAP + 1).count
         sessions = AgentSession.where(id: rows.filter_map(&:agent_session_id).uniq).includes(:api_token)
 
+        entries = presenter.actions(rows, preview: true)
+        entries.zip(rows) { |entry, action| entry[:match] = action_search.match(action) } if action_search.words.any?
         {
-          agent_actions: presenter.actions(rows, preview: true), agent_sessions: presenter.sessions(sessions),
+          agent_actions: entries, agent_sessions: presenter.sessions(sessions),
           next_before_id: next_before_id, total: [total, TOTAL_CAP].min, total_capped: total > TOTAL_CAP
         }
       end

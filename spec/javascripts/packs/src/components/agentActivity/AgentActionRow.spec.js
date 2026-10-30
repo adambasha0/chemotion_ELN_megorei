@@ -51,6 +51,14 @@ describe('AgentActionRow', () => {
     expect(onRevert.calledOnceWith(baseAction)).toBe(true);
   });
 
+  it('says where a search matched, with the words marked', () => {
+    const wrapper = mountRow({ ...baseAction, match: { field: 'arguments', snippet: 'Benzaldehyde [[batch]] B' } });
+
+    expect(wrapper.find('.agent-action__match').text()).toEqual('in arguments: Benzaldehyde batch B');
+    expect(wrapper.find('.agent-action__match mark').map((mark) => mark.text())).toEqual(['batch']);
+    expect(mountRow(baseAction).find('.agent-action__match')).toHaveLength(0);
+  });
+
   it('keeps both button slots when the buttons are gone, so nothing beside them moves', () => {
     const wrapper = mountRow({ ...baseAction, review_state: 'reverted' });
 

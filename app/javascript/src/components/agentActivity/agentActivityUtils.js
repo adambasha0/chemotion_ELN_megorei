@@ -387,3 +387,33 @@ export const emptySearchMessage = ({ q, writeOnly, unreviewedOnly }) => {
   const noun = `${unreviewedOnly ? 'unreviewed ' : ''}${writeOnly ? 'writes' : 'calls'}`;
   return q ? `No ${noun} match "${q}".` : `No ${noun} match these filters.`;
 };
+
+const MATCH_FIELDS = {
+  arguments: 'in arguments',
+  result: 'in result',
+  preview: 'in proposal',
+  error: 'in error',
+  rejection_reason: 'in rejection reason',
+};
+
+// "a [[b]] c" -> [{ text: 'a ', marked: false, start: 0 }, { text: 'b', marked: true, start: 2 }, ...]
+export const snippetSegments = (snippet) => {
+  let start = 0;
+  return String(snippet || '').split(/(\[\[.*?\]\])/)
+    .filter((part) => part !== '')
+    .map((part) => {
+      const marked = part.startsWith('[[') && part.endsWith(']]');
+      const segment = { text: marked ? part.slice(2, -2) : part, marked, start };
+      start += part.length;
+      return segment;
+    });
+};
+
+// Where a search matched, unless the row shows that text already (the error of a failed call, a rejection reason).
+export const matchLine = (action) => {
+  const { match } = action;
+  if (!match || !match.snippet || !MATCH_FIELDS[match.field]) return null;
+  if (match.field === 'error' && action.status === 'failed') return null;
+  if (match.field === 'rejection_reason' && action.status === 'rejected') return null;
+  return { label: MATCH_FIELDS[match.field], segments: snippetSegments(match.snippet) };
+};

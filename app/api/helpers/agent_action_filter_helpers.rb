@@ -24,10 +24,15 @@ module AgentActionFilterHelpers
     all_or_none_of :element_type, :element_id
   end
 
-  # @return [ActiveRecord::Relation<AgentAction>] the current user's actions that match the filters, unordered
-  def filtered_actions
-    Mcp::ActionSearch.new(AgentAction.for_user(current_user), params.slice(*FILTERS)).relation
+  # @return [Mcp::ActionSearch] the search of the current user's actions by the request's filters
+  def action_search
+    @action_search ||= Mcp::ActionSearch.new(AgentAction.for_user(current_user), params.slice(*FILTERS))
   rescue Mcp::ActionSearch::InvalidFilter => e
     error!(e.message, 400)
+  end
+
+  # @return [ActiveRecord::Relation<AgentAction>] the current user's actions that match the filters, unordered
+  def filtered_actions
+    action_search.relation
   end
 end

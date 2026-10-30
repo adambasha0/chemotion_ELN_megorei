@@ -4,7 +4,7 @@ import {
   groupBySession, isExpired, isPreview, isProposal, isRemovedByRevert, isRevertedChange, labelFor,
   previewChangesTotal, previewItems, recentProposals, replaceActions, reportHeadline, reportSummary,
   reviewStateInfo, revertPlan, shortTime, statusInfo, typeLabel, withDetail, NO_FILTERS, emptySearchMessage,
-  filterOptions, hasFilters, isoDate, searchQuery,
+  filterOptions, hasFilters, isoDate, matchLine, searchQuery, snippetSegments,
 } from 'src/components/agentActivity/agentActivityUtils';
 
 const write = (overrides = {}) => ({
@@ -420,5 +420,22 @@ describe('activity search helpers', () => {
       emptySearchMessage({ q: 'nmr', writeOnly: true, unreviewedOnly: false }),
       emptySearchMessage({ q: '', writeOnly: false, unreviewedOnly: true }),
     ]).toEqual(['No writes match "nmr".', 'No unreviewed calls match these filters.']);
+  });
+
+  it('snippetSegments splits a snippet into plain and marked text', () => {
+    expect(snippetSegments('Benzaldehyde [[batch]] B')).toEqual([
+      { text: 'Benzaldehyde ', marked: false, start: 0 },
+      { text: 'batch', marked: true, start: 13 },
+      { text: ' B', marked: false, start: 22 },
+    ]);
+  });
+
+  it('matchLine names the field, unless the row already shows that text', () => {
+    const match = (field, status = 'succeeded') => matchLine({ status, match: { field, snippet: 'a [[b]]' } });
+    expect([match('result').label, match('preview').label, match('error').label]).toEqual([
+      'in result', 'in proposal', 'in error',
+    ]);
+    expect([match('error', 'failed'), match('rejection_reason', 'rejected'), match('tool'), matchLine({})])
+      .toEqual([null, null, null, null]);
   });
 });
