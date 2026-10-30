@@ -25,8 +25,8 @@ RSpec.describe Mcp::Tools::Read::SearchAgentActivity do
     newer = action(tool_name: 'search_text', arguments: { 'query' => 'benzaldehyde' })
     action(arguments: { 'query' => 'toluene' })
     result = search('query' => 'BENZALDEHYDE')
-    expect(result).to include(total: 2, hits: [include(action_id: newer.id, tool_name: 'search_text'),
-                                               include(action_id: older.id)])
+    expect(result[:hits])
+      .to match [include(action_id: newer.id, tool_name: 'search_text'), include(action_id: older.id)]
     expect(result[:hits].last[:match]).to eq(field: 'arguments', snippet: '[[Benzaldéhyde]] in flask B')
   end
 
@@ -81,10 +81,12 @@ RSpec.describe Mcp::Tools::Read::SearchAgentActivity do
       expect(search({}, as: agent)[:hits].pluck(:action_id)).to eq [own.id]
     end
 
-    it 'names and links only the records it may read' do
-      hidden = create(:sample, short_label: 'S-2', creator: user, collections: [create(:collection, user: user)])
-      update(hidden, api_token: token)
-      expect(search({}, as: agent)[:hits].first[:changes]).to eq [{ type: 'sample', id: hidden.id, action: 'updated' }]
+    it 'does not label a created record that is gone' do
+      gone = create(:sample, short_label: 'S-2', creator: user, collections: [own_collection])
+      action(api_token: token, tool_name: 'create_samples', write: true,
+             record_changes: [{ 'type' => 'Sample', 'id' => gone.id, 'action' => 'created' }])
+      gone.destroy
+      expect(search({}, as: agent)[:hits].first[:changes]).to eq [{ type: 'sample', id: gone.id, action: 'created' }]
     end
   end
 end

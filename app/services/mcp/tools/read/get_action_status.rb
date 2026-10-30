@@ -5,12 +5,15 @@ module Mcp
     module Read
       # Lets the agent follow up on one of its earlier actions, typically a proposal the user approved or rejected.
       class GetActionStatus < ReadTool
+        include LogVisibility
+
         tool 'get_action_status',
              description: <<~TEXT.squish,
                Get the status of an earlier action (tool call) by its action_id, e.g. a write that returned
                status pending_approval. status is pending (waiting for the user), succeeded, failed, rejected
                (with rejection_reason) or expired. A succeeded action includes its result and changes: the
-               records it created or updated, with their real ids. An agent token sees only its own actions.
+               records it created or updated, with their real ids. An agent token sees only its own actions, and
+               only while it may read the records they name.
              TEXT
              input_schema: {
                properties: { action_id: { type: 'integer', description: 'The action_id a tool call returned' } },
@@ -23,7 +26,7 @@ module Mcp
           actions = permissions.readable_actions(user)
           actions.where(id: id).expire_stale!
           action = actions.find_by(id: id)
-          raise ToolError, "Action #{id} not found" if action.nil?
+          raise ToolError, "Action #{id} not found" if action.nil? || visible_actions([action]).empty?
 
           prune(status_of(action))
         end

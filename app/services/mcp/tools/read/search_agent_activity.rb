@@ -5,9 +5,13 @@ module Mcp
     module Read
       # The agent's own log of earlier tool calls, searched like the activity view of the ELN (cf. ActionSearch).
       class SearchAgentActivity < ReadTool
+        include LogVisibility
+
         DEFAULT_ACTIVITY_LIMIT = 20
         MAX_ACTIVITY_LIMIT = 50
-        TOTAL_CAP = 1000
+        # Calls are checked for visibility a batch at a time; a page stops after SCAN_LIMIT calls even if short.
+        SCAN_BATCH = 100
+        SCAN_LIMIT = 500
         MAX_CHANGES = 10
         MAX_MESSAGE = 300
         # Calls that only look at the log; listing them would bury the calls that did something.
@@ -16,11 +20,11 @@ module Mcp
 
         tool 'search_agent_activity',
              description: <<~TEXT.squish,
-               Search earlier tool calls (an agent token sees only its own), newest first. query words must all
-               occur in the tool name, arguments, write result or error (case- and accent-insensitive). Filter by
-               tool_name, status, from/to dates, or element_type + element_id (calls that changed the element, its
-               analyses or files). Each hit has action_id, status, its changes with urls, and where the query
-               matched. Page with before_id.
+               Search earlier tool calls, newest first: an agent token sees only its own, and only those naming
+               records it may still read. query words must all occur in the tool name, arguments, write result or
+               error (case- and accent-insensitive). Filter by tool_name, status, from/to dates, or element_type +
+               element_id (calls that changed the element, its analyses or files). Each hit has action_id, status,
+               its changes with urls, and where the query matched. Page with before_id.
              TEXT
              input_schema: {
                properties: {
@@ -42,9 +46,7 @@ module Mcp
           permissions.readable_actions(user).expire_stale!
           search = ActionSearch.new(logged_actions, filters(arguments))
           rows, next_before_id = page(search.relation, arguments)
-          total = search.relation.limit(TOTAL_CAP + 1).count
-          prune(total: [total, TOTAL_CAP].min, total_capped: total > TOTAL_CAP || nil, hits: hits(rows, search),
-                next_before_id: next_before_id)
+          prune(hits: hits(rows, search), next_before_id: next_before_id)
         rescue ActionSearch::InvalidFilter => e
           raise ToolError, e.message
         end
@@ -67,13 +69,23 @@ module Mcp
             .merge(arguments.slice('tool_name', 'status', 'from', 'to', 'element_type', 'element_id'))
         end
 
-        # @return [Array(Array<AgentAction>, Integer)] the actions of the page, newest first, and the next cursor
+        # Counts would tell of hidden calls, so the page has a cursor only.
+        # @return [Array(Array<AgentAction>, Integer)] the visible actions of the page, newest first, and the cursor
+        #   of the next page
         def page(relation, arguments)
           limit = [integer_arg(arguments, 'limit', default: DEFAULT_ACTIVITY_LIMIT, min: 1), MAX_ACTIVITY_LIMIT].min
-          before_id = integer_arg(arguments, 'before_id', default: nil, min: 1)
-          relation = relation.where(id: ...before_id) if before_id
-          rows = relation.order(id: :desc).limit(limit + 1).to_a
-          [rows.first(limit), (rows[limit - 1].id if rows.size > limit)]
+          cursor = integer_arg(arguments, 'before_id', default: nil, min: 1)
+          rows = []
+          scanned = 0
+          loop do
+            batch = (cursor ? relation.where(id: ...cursor) : relation).order(id: :desc).limit(SCAN_BATCH).to_a
+            rows.concat(visible_actions(batch))
+            scanned += batch.size
+            cursor = batch.last&.id
+            return [rows.first(limit), rows[limit - 1].id] if rows.size > limit
+            return [rows, nil] if batch.size < SCAN_BATCH
+            return [rows, cursor] if scanned >= SCAN_LIMIT
+          end
         end
 
         def hits(actions, search)
