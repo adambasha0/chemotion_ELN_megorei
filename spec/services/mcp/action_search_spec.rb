@@ -105,6 +105,12 @@ RSpec.describe Mcp::ActionSearch do
       expect(found(element_type: 'sample', element_id: sample.id)).to eq expected
     end
 
+    it 'finds the analyses below a root container that has no container_type' do
+      kept = changed('Container', analysis.id)
+      sample.container.update_columns(container_type: nil) # rubocop:disable Rails/SkipsModelValidations
+      expect(found(element_type: 'sample', element_id: sample.id)).to eq [kept]
+    end
+
     it 'still finds the action of a deleted analysis' do
       kept = changed('Container', analysis.id)
       analysis.destroy

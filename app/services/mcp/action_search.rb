@@ -118,11 +118,12 @@ module Mcp
         comments.map { |cid| ['Comment', cid] }
     end
 
-    # Every container below the element's root, deleted ones too: a reverted analysis keeps its action.
+    # Every container below the element's root, deleted ones too: a reverted analysis keeps its action. The root is
+    # the container that names the element; some roots have no container_type.
     def container_ids(type, id)
       sql = <<~SQL.squish
         WITH RECURSIVE tree AS (
-          SELECT id FROM containers WHERE containable_type = ? AND containable_id = ? AND container_type = 'root'
+          SELECT id FROM containers WHERE containable_type = ? AND containable_id = ?
           UNION SELECT containers.id FROM containers JOIN tree ON containers.parent_id = tree.id
         ) SELECT id FROM tree
       SQL
