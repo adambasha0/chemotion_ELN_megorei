@@ -116,4 +116,18 @@ RSpec.describe Mcp::ActionSearch do
         .to raise_error(described_class::InvalidFilter, /element_type must be one of/)
     end
   end
+
+  describe '#match' do
+    let(:record) { action(arguments: { 'name' => 'Flask B' }, error: 'Benzaldehyde not found') }
+
+    it 'marks the whole query in the first field that holds it' do
+      expect(described_class.new(AgentAction.all, q: 'not found').match(record))
+        .to eq(field: 'error', snippet: 'Benzaldehyde [[not found]]')
+    end
+
+    it 'falls back to the first word that occurs' do
+      expect(described_class.new(AgentAction.all, q: 'flask benzaldehyde').match(record))
+        .to eq(field: 'arguments', snippet: '[[Flask]] B')
+    end
+  end
 end

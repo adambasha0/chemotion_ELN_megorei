@@ -15,6 +15,8 @@ module Mcp
                        sequence_based_macromolecule_sample].freeze
     # ids follow created_at up to the skew between concurrent inserts; the slack keeps id bounds safe.
     ID_BOUND_SLACK = 1.minute
+    # The fields a match is shown from; tool and client are on every row anyway.
+    SNIPPET_FIELDS = %w[arguments result preview error rejection_reason].freeze
 
     attr_reader :words
 
@@ -39,6 +41,17 @@ module Mcp
       @words.reduce(scope) do |result, word|
         result.where('agent_actions.searchable_text LIKE ?', "%#{ActiveRecord::Base.sanitize_sql_like(word)}%")
       end
+    end
+
+    # Where the words occur, e.g. in the arguments: the whole query first, else its first word that occurs.
+    # @return [Hash, nil] field and a snippet with the match marked [[like this]]
+    def match(action)
+      return if @words.empty?
+
+      fields = ActionSearchText.fields(action, nil).select { |field| SNIPPET_FIELDS.include?(field.first) }
+      hit = first_hit(fields, @words.join(' '), @words) ||
+            @words.lazy.filter_map { |word| first_hit(fields, word, [word]) }.first
+      hit && { field: hit.first, snippet: hit.last }
     end
 
     private
@@ -114,6 +127,14 @@ module Mcp
         ) SELECT id FROM tree
       SQL
       ActiveRecord::Base.connection.select_values(ActiveRecord::Base.sanitize_sql_array([sql, type, id])).map(&:to_i)
+    end
+
+    def first_hit(fields, phrase, tokens)
+      fields.each do |name, text|
+        found = Tools::Read::TextSnippet.find(text, phrase, tokens)
+        return [name, found.snippet] if found
+      end
+      nil
     end
   end
 end

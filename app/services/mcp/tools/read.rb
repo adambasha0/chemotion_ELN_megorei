@@ -6,7 +6,8 @@ module Mcp
     module Read
       ALL = [
         ListCollections, ListElements, SearchElements, GetSample, GetReaction, GetResearchPlan,
-        GetStructureImage, GetAnalyses, GetSafetyData, GetActionStatus, SearchText, SearchStructure
+        GetStructureImage, GetAnalyses, GetSafetyData, GetActionStatus, SearchText, SearchStructure,
+        SearchAgentActivity
       ].freeze
     end
   end
