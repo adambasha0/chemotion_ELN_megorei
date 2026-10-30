@@ -68,6 +68,28 @@ RSpec.describe Mcp::Tools::Read::LogVisibility do
     expect(visible).to eq [kept.id]
   end
 
+  it 'places a material row by its reaction and its sample' do
+    reaction = create(:reaction, creator: user, collections: [own_collection])
+    row = create(:reactions_starting_material_sample, reaction: reaction, sample: in_scope, reference: true)
+    kept = action(tool_name: 'update_sample', write: true, arguments: { 'id' => in_scope.id },
+                  record_changes: [{ 'type' => 'Sample', 'id' => in_scope.id, 'action' => 'updated' },
+                                   { 'type' => 'ReactionsSample', 'id' => row.id, 'action' => 'updated' }])
+    foreign = create(:reactions_reactant_sample, reaction: reaction, sample: out_of_scope)
+    # Linking a material adds its sample to the reaction's collections.
+    CollectionsSample.where(sample: out_of_scope, collection: own_collection).delete_all
+    changed('ReactionsSample', foreign.id)
+    expect(visible).to eq [kept.id]
+  end
+
+  it 'lets get_action_status follow a proposal that recomputes a material row' do
+    reaction = create(:reaction, creator: user, collections: [own_collection])
+    row = create(:reactions_starting_material_sample, reaction: reaction, sample: in_scope, reference: true)
+    preview = { 'changes' => [{ 'type' => 'ReactionsSample', 'id' => row.id, 'action' => 'updated' }] }
+    proposal = action(tool_name: 'update_sample', write: true, status: 'pending', expires_at: 1.day.from_now,
+                      arguments: { 'id' => in_scope.id }, proposal_preview: preview)
+    expect(tool_data('get_action_status', { 'action_id' => proposal.id }, as: agent)).to include(status: 'pending')
+  end
+
   it 'keeps a call whose created record is gone, but not a call that changed a record that is gone' do
     created = action(tool_name: 'create_samples', write: true, arguments: { 'collection_id' => own_collection.id },
                      record_changes: [{ 'type' => 'Sample', 'id' => 0x7fffffff, 'action' => 'created' }])

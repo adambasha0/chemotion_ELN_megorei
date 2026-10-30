@@ -9,7 +9,7 @@ module Mcp
       # placed, or a record of a type no read tool serves, is hidden.
       module LogVisibility
         MODEL_TYPES = ReadTool::ELEMENT_TYPES.to_h { |type, config| [config[:model], type] }.freeze
-        OWNED_TYPES = %w[Container Attachment Comment].freeze
+        OWNED_TYPES = %w[Container Attachment Comment ReactionsSample].freeze
         # Calls that only look at the log: they would bury the calls that did something, and their results show
         # calls that may be hidden now.
         LOG_TOOLS = %w[search_agent_activity get_action_status].freeze
@@ -34,40 +34,56 @@ module Mcp
           actions.select { |action| refs[action.id]&.all? { |ref| ref_visible?(ref, lookup) } }
         end
 
-        # @return [Hash] readable: the elements and collections the agent may read now; owners: the element of each
-        #   existing analysis, file and comment; existing: the named records that still exist
+        # @return [Hash] readable: the elements and collections the agent may read now; owners: the elements of each
+        #   existing analysis, file, comment and material row; existing: the named records that still exist
         def record_lookup(refs)
           by_type = refs.group_by(&:type).transform_values { |list| list.map(&:id).uniq }
           owners = owners_of(by_type)
-          readable = reachable_records(by_type, owners.values.compact)
+          readable = reachable_records(by_type, owners.values.flatten(1))
           { readable: readable, owners: owners,
             existing: readable.keys.to_set + owners.keys + existing_records(by_type) }
         end
 
         def ref_visible?(ref, lookup)
           key = [ref.type, ref.id]
-          target = OWNED_TYPES.include?(ref.type) ? lookup[:owners][key] : key
-          lookup[:readable][target] || (ref.created && known_type?(ref.type) && lookup[:existing].exclude?(key))
+          targets = OWNED_TYPES.include?(ref.type) ? lookup[:owners].fetch(key, []) : [key]
+          (targets.any? && targets.all? { |target| lookup[:readable][target] }) ||
+            (ref.created && known_type?(ref.type) && lookup[:existing].exclude?(key))
         end
 
         def known_type?(type)
           MODEL_TYPES.key?(type) || OWNED_TYPES.include?(type) || type == 'Collection'
         end
 
-        # @return [Hash{Array(String, Integer) => Array(String, Integer), nil}] each existing owned record and the
-        #   element it belongs to
+        # @return [Hash{Array(String, Integer) => Array<Array(String, Integer)>}] each existing owned record and the
+        #   elements it belongs to
         def owners_of(by_type)
-          comments = Comment.where(id: by_type.fetch('Comment', [])).pluck(:id, :commentable_type, :commentable_id)
           attachments = Attachment.where(id: by_type.fetch('Attachment', []))
                                   .pluck(:id, :attachable_type, :attachable_id)
           on_datasets = attachments.select { |row| row[1] == 'Container' }.map(&:last)
           roots = container_roots(by_type.fetch('Container', []) + on_datasets)
-          owners = roots.transform_keys { |id| ['Container', id] }
-          comments.each { |id, type, owner_id| owners[['Comment', id]] = [type, owner_id] }
-          attachments.each do |id, type, owner_id|
-            owners[['Attachment', id]] = type == 'Container' ? roots[owner_id] : [type, owner_id]
+          roots.to_h { |id, root| [['Container', id], [root]] }
+               .merge(attachment_owners(attachments, roots), comment_owners(by_type.fetch('Comment', [])),
+                      material_row_owners(by_type.fetch('ReactionsSample', [])))
+        end
+
+        def attachment_owners(attachments, roots)
+          attachments.to_h do |id, type, owner_id|
+            [['Attachment', id], type == 'Container' ? [roots[owner_id]].compact : [[type, owner_id]]]
           end
-          owners
+        end
+
+        def comment_owners(ids)
+          Comment.where(id: ids).pluck(:id, :commentable_type, :commentable_id).to_h do |id, type, owner_id|
+            [['Comment', id], [[type, owner_id]]]
+          end
+        end
+
+        # A reaction's material row belongs to its reaction and to its sample.
+        def material_row_owners(ids)
+          ReactionsSample.where(id: ids).pluck(:id, :reaction_id, :sample_id).to_h do |id, reaction_id, sample_id|
+            [['ReactionsSample', id], [['Reaction', reaction_id], ['Sample', sample_id]]]
+          end
         end
 
         # @return [Hash{Integer => Array(String, Integer)}] container id => the element its tree hangs on
