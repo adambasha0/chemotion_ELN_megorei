@@ -7,29 +7,9 @@ module Chemotion
     # Lets ?format=csv pass Grape's content negotiation; the body is written below.
     content_type :csv, 'text/csv'
 
+    helpers AgentActionFilterHelpers
+
     helpers do
-      # With end_of_day, a date alone covers that whole day.
-      # @return [ActiveSupport::TimeWithZone, nil]
-      def time_param(name, end_of_day: false)
-        value = params[name]
-        return if value.blank?
-
-        time = Time.zone.iso8601(value)
-        end_of_day && value.match?(/\A\d{4}-\d{2}-\d{2}\z/) ? time.end_of_day : time
-      rescue ArgumentError
-        error!("#{name} must be an ISO 8601 date or time", 400)
-      end
-
-      def exported_actions
-        actions = AgentAction.for_user(current_user)
-        from = time_param(:from)
-        to = time_param(:to, end_of_day: true)
-        actions = actions.where(created_at: from..) if from
-        actions = actions.where(created_at: ..to) if to
-        actions = actions.where(agent_session_id: params[:agent_session_id]) if params[:agent_session_id]
-        actions
-      end
-
       def attachment(extension)
         header 'Content-Disposition',
                "attachment; filename=\"agent-actions-#{Time.current.utc.strftime('%Y%m%dT%H%M%SZ')}.#{extension}\""
@@ -42,15 +22,14 @@ module Chemotion
     end
 
     namespace :agent_actions do
-      desc 'Download the AI agent actions of the current user as CSV or JSON, newest first, at most 10000'
+      desc 'Download the AI agent actions of the current user as CSV or JSON, newest first, at most 10000; ' \
+           'the filters are those of the list'
       params do
         optional :format, type: String, values: %w[csv json], default: 'csv'
-        optional :from, type: String, desc: 'ISO 8601 date or time, inclusive'
-        optional :to, type: String, desc: 'ISO 8601 date or time, inclusive; a date covers the whole day'
-        optional :agent_session_id, type: String, regexp: AgentActionAPI::UUID_FORMAT
+        use :agent_action_filters
       end
       get :export do
-        export = Mcp::ActionLogExport.new(exported_actions)
+        export = Mcp::ActionLogExport.new(filtered_actions)
         truncated = export.truncated?
         header 'X-Export-Truncated', truncated.to_s
         attachment(params[:format])

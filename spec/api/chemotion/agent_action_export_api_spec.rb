@@ -91,6 +91,13 @@ describe Chemotion::AgentActionExportAPI do
       expect(exported_ids(agent_session_id: session.id)).to eq [day.id]
     end
 
+    it 'takes the search and the other filters of the list' do
+      found = action(tool_name: 'create_samples', write: true, arguments: { 'name' => 'Aspirin' })
+      action(tool_name: 'create_samples', write: true, arguments: { 'name' => 'Caffeine' })
+      action(tool_name: 'create_samples', arguments: { 'name' => 'Aspirin' })
+      expect(exported_ids(q: 'aspirin', tool_name: 'create_samples', write_only: true)).to eq [found.id]
+    end
+
     it 'refuses a malformed time' do
       export(from: 'yesterday')
       expect(response).to have_http_status(:bad_request)
