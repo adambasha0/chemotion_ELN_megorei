@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_30_120000) do
+ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -113,7 +113,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_120000) do
     t.jsonb "agent_permissions"
     t.bigint "oauth_client_id"
     t.datetime "last_used_at", precision: nil
+    t.bigint "replaces_token_id"
     t.index ["oauth_client_id"], name: "index_api_tokens_on_oauth_client_id"
+    t.index ["replaces_token_id"], name: "index_api_tokens_on_replaces_token_id"
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
     t.index ["user_id"], name: "index_api_tokens_on_user_id"
   end
@@ -1987,6 +1989,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_120000) do
   add_foreign_key "agent_actions", "users"
   add_foreign_key "agent_sessions", "api_tokens", on_delete: :nullify
   add_foreign_key "agent_sessions", "users"
+  add_foreign_key "api_tokens", "api_tokens", column: "replaces_token_id", on_delete: :nullify
   add_foreign_key "api_tokens", "oauth_clients", on_delete: :nullify
   add_foreign_key "api_tokens", "users"
   add_foreign_key "chemicals", "sequence_based_macromolecule_samples"

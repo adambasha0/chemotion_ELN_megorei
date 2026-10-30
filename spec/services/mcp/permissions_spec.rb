@@ -280,6 +280,11 @@ RSpec.describe Mcp::Permissions do
       expect(described_class.unrestricted.readable_actions(user).count).to eq 3
     end
 
+    it 'continues the calls of the tokens a token replaced' do
+      replacement = token.replace!
+      expect(described_class.for_token(replacement).readable_actions(user)).to contain_exactly(own)
+    end
+
     context 'with a connected app' do
       let(:token) { grant(user, app('App')) }
 

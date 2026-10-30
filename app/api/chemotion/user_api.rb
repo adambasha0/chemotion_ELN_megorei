@@ -182,6 +182,35 @@ module Chemotion
           present token, with: Entities::ApiTokenEntity, root: :token
         end
 
+        desc 'Replace an AI agent token: a new secret with the same name, expiry and permissions that continues its ' \
+             'agent history; the old one is revoked at once'
+        params do
+          requires :id, type: Integer, desc: 'Token ID'
+          optional :otp_attempt, type: String, desc: 'one time password'
+        end
+        post ':id/replace' do
+          error!('403 Forbidden: API tokens may not replace tokens', 403) if current_api_token
+
+          token = current_user.api_tokens.find_by(id: params[:id])
+          error!('Token not found', 404) unless token
+          error!('Token already revoked', 409) if token.revoked_at
+          error!('Token expired', 409) if token.expires_at&.past?
+          error!('A connected app gets a new token when it is connected again', 409) if token.connected_app?
+          error!('Only AI agent tokens can be replaced', 409) unless token.agent_token?
+          if current_user.otp_required_for_login
+            unless current_user.validate_and_consume_otp!(params[:otp_attempt])
+              error!({ error: 'OTP Missing', otp_required: true, otp_wrong: params[:otp_attempt].present? }, 422)
+            end
+          else
+            error!('2FA is needed', 401)
+          end
+
+          replacement = token.replace!
+          { token: replacement.plain_token, id: replacement.id }
+        rescue ActiveRecord::RecordInvalid => e
+          error!({ error: e.record.errors.full_messages.join('; ') }, 400)
+        end
+
         desc 'The write tools an AI agent token can set approval for (auto, ask or off), with the recommended choice'
         get 'agent_tools' do
           { tools: Mcp::ApprovalPolicy.catalog }

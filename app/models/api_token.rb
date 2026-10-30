@@ -14,16 +14,20 @@
 #  created_at        :datetime         not null
 #  updated_at        :datetime         not null
 #  oauth_client_id   :bigint
+#  replaces_token_id :bigint
 #  user_id           :bigint           not null
 #
 # Indexes
 #
-#  index_api_tokens_on_oauth_client_id  (oauth_client_id)
-#  index_api_tokens_on_token_digest     (token_digest) UNIQUE
-#  index_api_tokens_on_user_id          (user_id)
+#  index_api_tokens_on_oauth_client_id    (oauth_client_id)
+#  index_api_tokens_on_replaces_token_id  (replaces_token_id)
+#  index_api_tokens_on_token_digest       (token_digest) UNIQUE
+#  index_api_tokens_on_user_id            (user_id)
 #
 # Foreign Keys
 #
+#  fk_rails_...  (oauth_client_id => oauth_clients.id) ON DELETE => nullify
+#  fk_rails_...  (replaces_token_id => api_tokens.id) ON DELETE => nullify
 #  fk_rails_...  (user_id => users.id)
 #
 require 'digest'
@@ -41,10 +45,22 @@ class ApiToken < ApplicationRecord
   AGENT_PERMISSION_KEYS = (%w[access collections write_mode approval] + AGENT_PERMISSION_DEFAULTS.keys).freeze
 
   LAST_USED_PRECISION = 5.minutes
+  # This token and the ones it replaced, one after the other; UNION stops at a token met twice.
+  REPLACED_CHAIN = <<~SQL.squish
+    WITH RECURSIVE chain(id, replaces_token_id) AS (
+      SELECT id, replaces_token_id FROM api_tokens WHERE id = :id
+      UNION
+      SELECT api_tokens.id, api_tokens.replaces_token_id FROM api_tokens
+      JOIN chain ON api_tokens.id = chain.replaces_token_id WHERE api_tokens.user_id = :user_id
+    )
+    SELECT id FROM chain
+  SQL
 
   belongs_to :user
   # Set on the agent token of an OAuth grant (a connected app); its credentials are oauth_tokens.
   belongs_to :oauth_client, optional: true
+  # The manual token this one replaced (#replace!); its agent action history continues here.
+  belongs_to :replaces_token, class_name: 'ApiToken', optional: true
   has_many :oauth_tokens, dependent: :delete_all
 
   attr_reader :plain_token
@@ -98,10 +114,26 @@ class ApiToken < ApplicationRecord
   end
 
   # The tokens whose calls count as this agent's own. A connected app is one agent across all its grants, so a
-  # reconnect, or a grant revoked for a reused refresh token, keeps the calls made before.
+  # reconnect, or a grant revoked for a reused refresh token, keeps the calls made before. A manual token continues
+  # the tokens it replaced.
   # @return [ActiveRecord::Relation<ApiToken>]
   def agent_lineage
-    connected_app? ? ApiToken.where(user_id: user_id, oauth_client_id: oauth_client_id) : ApiToken.where(id: id)
+    return ApiToken.where(user_id: user_id, oauth_client_id: oauth_client_id) if connected_app?
+
+    ApiToken.where("api_tokens.id IN (#{REPLACED_CHAIN})", id: id, user_id: user_id)
+  end
+
+  # A new secret for this token: a token with the same name, expiry and agent permissions that continues its agent
+  # history. This one is revoked at once.
+  # @return [ApiToken] the replacement, with its plain_token
+  def replace!
+    transaction do
+      lock!
+      replacement = user.api_tokens.create!(name: name, expires_at: expires_at, agent_permissions: agent_permissions,
+                                            replaces_token: self)
+      revoke!
+      replacement
+    end
   end
 
   # Records use at most once per LAST_USED_PRECISION.

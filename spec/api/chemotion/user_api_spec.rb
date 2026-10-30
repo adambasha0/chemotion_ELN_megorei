@@ -246,6 +246,50 @@ describe Chemotion::UserAPI do
       end
     end
 
+    describe 'POST /api/v1/users/auth_token/:id/replace' do
+      let(:token) do
+        user.api_tokens.create!(name: 'Claude', expires_at: 9.days.from_now, agent_permissions: agent_permissions)
+      end
+
+      before do
+        allow(user).to receive_messages(otp_required_for_login: true, validate_and_consume_otp!: true)
+      end
+
+      def replace(id = token.id)
+        post "/api/v1/users/auth_token/#{id}/replace", params: { otp_attempt: '123456' }.to_json, headers: json
+      end
+
+      it 'answers a new secret once, for a token like the old one, and revokes the old one' do
+        replace
+        body = JSON.parse(response.body)
+        replacement = ApiToken.find(body['id'])
+        expect([response.status, body['token'], replacement.replaces_token, token.reload.revoked_at])
+          .to match [201, start_with('chemtoken_'), token, be_present]
+        expect(replacement.attributes.slice('name', 'expires_at', 'agent_permissions'))
+          .to eq token.attributes.slice('name', 'expires_at', 'agent_permissions')
+      end
+
+      it 'asks for the one-time password' do
+        allow(user).to receive(:validate_and_consume_otp!).and_return(false)
+        replace
+        expect([response.status, JSON.parse(response.body)['otp_required'], token.reload.revoked_at])
+          .to eq [422, true, nil]
+      end
+
+      it 'refuses revoked, classic and connected-app tokens, and does not find those of others' do
+        app = OauthClient.create!(client_id: 'dcr_replace', registration_type: 'dcr', client_name: 'App',
+                                  application_type: 'web', redirect_uris: ['https://app.example/callback'])
+        revoked = user.api_tokens.create!(name: 'old', agent_permissions: agent_permissions).tap(&:revoke!)
+        classic = user.api_tokens.create!(name: 'script')
+        grant = user.api_tokens.create!(name: 'App', oauth_client: app, agent_permissions: agent_permissions)
+        everything = { access: 'read', collections: { mode: 'all' } }
+        foreign = create(:person).api_tokens.create!(name: 'x', agent_permissions: everything)
+        statuses = [revoked, classic, grant, foreign].map { |other| replace(other.id) && response.status }
+        expect(statuses).to eq [409, 409, 409, 404]
+        expect(user).not_to have_received(:validate_and_consume_otp!)
+      end
+    end
+
     describe 'GET /api/v1/users/auth_token/agent_tools' do
       it 'lists every write tool with its title, summary and recommended approval' do
         get '/api/v1/users/auth_token/agent_tools'

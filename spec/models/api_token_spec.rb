@@ -239,4 +239,25 @@ RSpec.describe ApiToken, type: :model do
       expect(token.update(agent_permissions: token.agent_permissions.merge('access' => 'write'))).to be true
     end
   end
+
+  describe '#replace!' do
+    let(:config) { { 'access' => 'read', 'collections' => { 'mode' => 'all', 'items' => [] } } }
+    let(:original) { user.api_tokens.create!(name: 'Claude', expires_at: 20.days.from_now, agent_permissions: config) }
+
+    it 'makes a token with the same name, expiry and permissions and revokes the original' do
+      replacement = original.replace!
+      expect(replacement.attributes.slice('name', 'expires_at', 'agent_permissions'))
+        .to eq original.reload.attributes.slice('name', 'expires_at', 'agent_permissions')
+      expect([replacement.plain_token, replacement.replaces_token, original.revoked_at])
+        .to match [start_with('chemtoken_'), original, be_present]
+    end
+
+    it 'continues the agent lineage of every token it replaced, and a new token starts its own' do
+      second = original.replace!
+      third = second.replace!
+      expect([third.agent_lineage, second.agent_lineage, user.api_tokens.create!(name: 'New').agent_lineage])
+        .to match [contain_exactly(original, second, third), contain_exactly(original, second),
+                   contain_exactly(have_attributes(name: 'New'))]
+    end
+  end
 end
