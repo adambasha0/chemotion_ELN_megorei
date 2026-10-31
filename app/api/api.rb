@@ -29,8 +29,7 @@ class API < Grape::API
     end
 
     def detect_current_user
-      detect_current_user_from_session || detect_current_user_from_api_token || detect_current_user_from_oauth_token ||
-        detect_current_user_from_jwt
+      detect_current_user_from_session || detect_current_user_from_api_token || detect_current_user_from_jwt
     end
 
     def detect_current_user_from_session
@@ -53,14 +52,6 @@ class API < Grape::API
       @current_api_token&.user
     rescue StandardError
       nil
-    end
-
-    # An OAuth access token is audience-bound to the MCP endpoint and acts as its grant's agent ApiToken.
-    def detect_current_user_from_oauth_token
-      return nil unless OauthToken.access_token?(current_token) && mcp_request?
-
-      @current_api_token = OauthToken.authenticate_access(current_token, resource: Oauth::Metadata.resource_url)
-      @current_api_token&.user
     end
 
     def mcp_request?
@@ -92,12 +83,8 @@ class API < Grape::API
       @user_ids ||= current_user ? (current_user.group_ids + [current_user.id]) : [0]
     end
 
-    # On the MCP endpoint the 401 points OAuth clients to the protected resource metadata (RFC 9728).
     def authenticate!
-      return if current_user
-
-      challenge = Oauth::Metadata.challenge(invalid_token: token_in_header?) if mcp_request?
-      error!('401 Unauthorized', 401, challenge ? { 'WWW-Authenticate' => challenge } : nil)
+      error!('401 Unauthorized', 401) unless current_user
     end
 
     def public_request?
@@ -272,9 +259,7 @@ class API < Grape::API
   mount Chemotion::CollectionShareAPI
   mount Chemotion::CollectionElementsAPI
   mount Chemotion::AuthenticationAPI
-  mount Chemotion::McpAPI
-  mount Chemotion::AgentActionExportAPI
-  mount Chemotion::AgentActionAPI
+  mount Chemotion::McpRootAPI
 
   if Rails.env.development?
     add_swagger_documentation(info: {

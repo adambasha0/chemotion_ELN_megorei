@@ -1,12 +1,7 @@
 # rubocop:disable Metrics/BlockLength, Layout/LineLength, Style/FrozenStringLiteralComment
 #
 Rails.application.routes.draw do
-  # MCP file transfer by signed URL, ahead of the Grape mount; plain Rack so file bodies skip parameter parsing.
-  match '/api/v1/mcp/uploads/:token', via: %i[put post], constraints: { token: /[A-Za-z0-9_-]+/ },
-                                      to: ->(env) { Mcp::Tools::Files::UploadEndpoint.call(env) }
-  get '/api/v1/mcp/files/:token', constraints: { token: /[A-Za-z0-9_-]+/ },
-                                  to: ->(env) { Mcp::Tools::Files::DownloadEndpoint.call(env) }
-
+  draw :chemotion_mcp
   post '/graphql', to: 'graphql#execute' unless Rails.env.production?
   post '/csp-violation-report', to: 'csp_reports#create'
 
@@ -68,16 +63,7 @@ Rails.application.routes.draw do
     get 'radar/select', to: 'radar#select'
     post 'radar/select', to: 'radar#select'
     get 'radar/export', to: 'radar#export'
-
-    # OAuth 2.1 authorization server for the MCP endpoint (cf. Oauth::Metadata)
-    get 'authorize', to: 'authorizations#new'
-    post 'authorize', to: 'authorizations#create'
-    post 'token', to: 'tokens#create'
-    post 'revoke', to: 'tokens#revoke'
-    post 'register', to: 'registrations#create'
   end
-  get '.well-known/oauth-protected-resource(/*resource_path)', to: 'oauth/metadata#protected_resource', format: false
-  get '.well-known/oauth-authorization-server', to: 'oauth/metadata#authorization_server', format: false
 
   get 'home', to: 'pages#home'
   get 'about', to: 'pages#about'

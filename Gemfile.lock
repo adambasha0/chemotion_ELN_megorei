@@ -44,6 +44,12 @@ GIT
     semacode (0.7.5)
       rake (>= 0.7.0)
 
+PATH
+  remote: ../chemotion_mcp
+  specs:
+    chemotion_mcp (0.1.0)
+      rails (>= 6.1, < 8.0)
+
 GEM
   remote: https://rubygems.org/
   specs:
@@ -875,6 +881,7 @@ DEPENDENCIES
   caxlsx
   charlock_holmes
   chemical_elements
+  chemotion_mcp!
   chronic
   closure_tree
   countries

@@ -139,9 +139,10 @@ module Chemotion
         end
 
         post do
-          result = Versioning::Reverter.call(params[:changes])
-          Mcp::HistoryRevertSync.call(params[:changes], current_user)
-          result
+          # Subscribers (chemotion_mcp) learn which fields the revert changed; a revert that raises sets :exception.
+          ActiveSupport::Notifications.instrument('revert.versioning', changes: params[:changes], user: current_user) do
+            Versioning::Reverter.call(params[:changes])
+          end
         end
       end
     end
