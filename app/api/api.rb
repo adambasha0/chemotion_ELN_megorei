@@ -63,12 +63,13 @@ class API < Grape::API
       current_user && @current_api_token
     end
 
-    # Agent tokens (ApiToken#agent_token?) are accepted on the MCP endpoint only.
+    # Agent tokens (api_tokens.agent_permissions set) are accepted on the MCP endpoint only. Read from the column,
+    # so they stay refused, and classic tokens keep working, when chemotion_mcp is not loaded.
     def agent_token_outside_mcp?
-      return false unless current_token&.start_with?('chemtoken_')
-      return false if mcp_request?
+      token = current_api_token
+      return false if token.nil? || mcp_request?
 
-      current_api_token&.agent_token? || false
+      token.has_attribute?(:agent_permissions) && !token.agent_permissions.nil?
     end
 
     def current_token
