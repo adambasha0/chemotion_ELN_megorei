@@ -19,8 +19,6 @@
 
 // file css rules that are targeted at specific components under components
 @import "components/AccountProfile";
-@import "components/AgentActivity";
-@import "components/AgentTokens";
 @import "components/AnalysesUpload";
 @import "components/AppModal";
 @import "components/AttachmentList";
@@ -39,7 +37,6 @@
 @import "components/MydbApp";
 @import "components/NumeralInputWithUnits";
 @import "components/Notifications";
-@import "components/OauthConsent";
 @import "components/ValidationComponent";
 @import "components/PanelCollapseButton";
 @import "components/PanelResizeHandle";
