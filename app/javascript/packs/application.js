@@ -5,7 +5,7 @@ var Home = require('src/apps/home');
 var CnC = require('src/apps/commandAndControl');
 var AdminHome = require('src/apps/admin');
 var MoleculeModerator = require('src/apps/moleculeModerator');
-var OauthConsent = require('src/apps/oauthConsent');
+require('src/apps/agentUi');
 var OmniauthCredential = require('src/apps/omniauthCredential');
 var UserCounter = require('src/apps/userCounter');
 var ScifinderCredential = require('src/apps/scifinderCredential');
