@@ -2,7 +2,6 @@ import React, { Component } from 'react';
 import 'whatwg-fetch';
 import propType from 'prop-types';
 import {
-  Badge,
   Card,
   Dropdown,
   Button,
@@ -23,8 +22,7 @@ import { UserLabelModal } from 'src/components/UserLabels';
 import GroupElement from 'src/components/navigation/GroupElement';
 import { formatDate } from 'src/utilities/timezoneHelper';
 import AccountProfile from 'src/apps/userSettings/AccountProfile';
-import AgentActivityModal from 'src/components/agentActivity/AgentActivityModal';
-import AgentActivityStore from 'src/components/agentActivity/agentActivityStore';
+import { AgentActivityRoot, AgentMenuBadge, AgentMenuItem } from '@complat/chemotion-mcp-ui';
 
 export default class UserAuth extends Component {
   static contextType = StoreContext;
@@ -44,7 +42,6 @@ export default class UserAuth extends Component {
       deviceMetadata: {
         dates: [],
       },
-      agentCounts: AgentActivityStore.getState(),
     };
 
     this.onChange = this.onChange.bind(this);
@@ -71,17 +68,11 @@ export default class UserAuth extends Component {
     UserStore.listen(this.onChange);
     UserActions.fetchCurrentUser();
     window.addEventListener('chemotion:open-settings', this.handleSettingsShow);
-    this.unsubscribeAgentActivity = AgentActivityStore.subscribe((agentCounts) => {
-      this.setState({ agentCounts });
-    });
-    AgentActivityStore.refreshCounts();
-    AgentActivityStore.openFromUrl();
   }
 
   componentWillUnmount() {
     UserStore.unlisten(this.onChange);
     window.removeEventListener('chemotion:open-settings', this.handleSettingsShow);
-    this.unsubscribeAgentActivity();
   }
 
   onChange(state) {
@@ -296,11 +287,6 @@ export default class UserAuth extends Component {
   handleSettingsHide = () => {
     UserActions.fetchCurrentUser();
     this.setState({ showSettings: false });
-  };
-
-  // An element opened from the agent activity view must not stay hidden behind the settings overlay.
-  closeSettingsOverlay = () => {
-    if (this.state.showSettings) this.handleSettingsHide();
   };
 
   renderAffiliations() {
@@ -641,15 +627,7 @@ export default class UserAuth extends Component {
   }
 
   render() {
-    const {
-      currentUser, showLabelModal, showSubscription, agentCounts
-    } = this.state;
-    const agentCount = AgentActivityStore.badgeCount(agentCounts);
-    const agentTitle = `AI agents: ${agentCounts.pendingCount} proposals to approve, `
-      + `${agentCounts.unreviewedCount} changes to review`;
-    const agentBadge = agentCount > 0 && (
-      <Badge pill bg="warning" className="ms-1" title={agentTitle}>{agentCount}</Badge>
-    );
+    const { currentUser, showLabelModal, showSubscription } = this.state;
     const { userMenuDropdownToggleVariant } = this.props;
     if (!currentUser) {
       return <i className="fa fa-spinner" />;
@@ -661,7 +639,7 @@ export default class UserAuth extends Component {
           <Dropdown.Toggle variant={userMenuDropdownToggleVariant}>
             <i className="fa fa-user me-1" />
             {currentUser.name}
-            {agentBadge}
+            <AgentMenuBadge />
           </Dropdown.Toggle>
           <Dropdown.Menu>
             <Dropdown.Item
@@ -672,10 +650,7 @@ export default class UserAuth extends Component {
             </Dropdown.Item>
             <Dropdown.Item onClick={this.handleShow}>My Groups & Devices</Dropdown.Item>
             <Dropdown.Item onClick={this.handleLabelShow}>My Labels</Dropdown.Item>
-            <Dropdown.Item onClick={() => AgentActivityStore.open()}>
-              AI agent activity
-              {agentBadge}
-            </Dropdown.Item>
+            <AgentMenuItem />
             {/* <Dropdown.Item onClick={this.handleSubscriptionShow}>My Subscriptions</Dropdown.Item>
                   Disable for now as there is no subsciption channel yet (Paggy) */}
             <Dropdown.Item eventKey="7" href="/command_n_control">
@@ -706,7 +681,8 @@ export default class UserAuth extends Component {
         />
         {showSubscription && this.renderSubscribeModal()}
         {this.renderDeviceMetadataModal()}
-        <AgentActivityModal onNavigate={this.closeSettingsOverlay} />
+        {/* An element opened from the activity view must not stay behind the settings overlay. */}
+        <AgentActivityRoot onNavigate={() => this.state.showSettings && this.handleSettingsHide()} />
       </>
     );
   }

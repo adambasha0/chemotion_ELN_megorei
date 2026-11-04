@@ -7,10 +7,9 @@ import {
 import { AgGridReact } from 'ag-grid-react';
 import VersionsFetcher from 'src/fetchers/VersionsFetcher';
 import VersionsTableChanges from 'src/apps/mydb/elements/details/VersionsTableChanges';
-import AgentVersionBadge from 'src/components/agentActivity/AgentVersionBadge';
-import AgentVersionPanel from 'src/components/agentActivity/AgentVersionPanel';
-import AgentActivityStore from 'src/components/agentActivity/agentActivityStore';
-import { isAgentRevertVersion, isAgentVersion } from 'src/components/agentActivity/agentActivityUtils';
+import {
+  AgentVersionPanel, agentAuthorCell, isAgentEntry, refreshAgentCounts
+} from '@complat/chemotion-mcp-ui';
 import { elementShowOrNew } from 'src/utilities/routesUtils';
 import DetailActions from 'src/stores/alt/actions/DetailActions';
 import SamplesFetcher from 'src/fetchers/SamplesFetcher';
@@ -120,7 +119,7 @@ export default class VersionsTable extends Component {
 
   // A field revert in History can change the review state of an agent action, so reload the panel and the badge.
   refreshAgentPanel = () => {
-    AgentActivityStore.refreshCounts();
+    refreshAgentCounts();
     this.setState((state) => (state.agentPanel
       ? { agentPanel: { ...state.agentPanel, key: this.nextPanelKey() } } : null));
   };
@@ -142,7 +141,7 @@ export default class VersionsTable extends Component {
     }
     const selectedVersion = versions.find((version) => version.id === selectedRows[0].id);
     this.setState({
-      agentPanel: isAgentVersion(selectedVersion) || isAgentRevertVersion(selectedVersion)
+      agentPanel: isAgentEntry(selectedVersion)
         ? { key: this.nextPanelKey(), version: selectedVersion }
         : null,
     });
@@ -257,8 +256,7 @@ export default class VersionsTable extends Component {
         field: 'userName',
         headerName: 'Author',
         flex: 3,
-        cellRendererSelector: (p) => (isAgentVersion(p.data) || isAgentRevertVersion(p.data)
-          ? { component: AgentVersionBadge } : undefined),
+        cellRendererSelector: agentAuthorCell,
         wrapText: true,
         autoHeight: true,
       },

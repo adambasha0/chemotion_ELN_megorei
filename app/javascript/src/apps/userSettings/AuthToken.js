@@ -1,5 +1,5 @@
 import {
-  Alert, Badge, Button, Card, Col, Form, Row, Modal, InputGroup, Table
+  Alert, Button, Card, Col, Form, Row, Modal, InputGroup, Table
 } from 'react-bootstrap';
 import React, { useState, useCallback, useEffect } from 'react';
 import UserActions from 'src/stores/alt/actions/UserActions';
@@ -9,10 +9,7 @@ import MatrixCheck from 'src/components/common/MatrixCheck';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
 import PropTypes from 'prop-types';
 import { OtpInput } from 'src/components/common/OtpInput';
-import AgentActivityStore from 'src/components/agentActivity/agentActivityStore';
-import AgentTokenModal from 'src/apps/userSettings/agentToken/AgentTokenModal';
-import ReplaceTokenModal from 'src/apps/userSettings/agentToken/ReplaceTokenModal';
-import { collectionsTitle, scopeSummary } from 'src/apps/userSettings/agentToken/agentPermissions';
+import { useAgentTokenUi } from '@complat/chemotion-mcp-ui';
 
 const tokensShape = PropTypes.arrayOf(
   PropTypes.shape({
@@ -20,32 +17,13 @@ const tokensShape = PropTypes.arrayOf(
     revoked: PropTypes.bool.isRequired,
     name: PropTypes.string.isRequired,
     expires_at: PropTypes.number,
-    is_agent_token: PropTypes.bool,
-    agent_permissions: PropTypes.shape({}),
-    agent_collections: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.number, label: PropTypes.string })),
-    last_used_at: PropTypes.number,
-    connected_app: PropTypes.shape({ name: PropTypes.string, client_uri: PropTypes.string }),
   })
 );
 
-const AgentActivityHint = () => (
-  <p className="mb-0 text-body-secondary">
-    AI agents that use a token are listed in
-    {' '}
-    <Button variant="link" className="p-0 align-baseline" onClick={() => AgentActivityStore.open()}>
-      AI agent activity
-    </Button>
-    , where you can review and revert what they changed.
-  </p>
-);
-
-const AGENT_ACCESS = 'agentAccess';
-
-const AgentAccessOff = () => (
-  <p className="mb-3 text-body-secondary">
-    AI agent tokens are not enabled for your account. An administrator can enable AI agent access.
-  </p>
-);
+const agentUiShape = PropTypes.shape({
+  hint: PropTypes.node, intro: PropTypes.node, newTokenButton: PropTypes.node, tokenInfo: PropTypes.func,
+  tokenActions: PropTypes.func,
+});
 
 // Whether an administrator enabled AI agents for the user: the agentAccess matrice (Admin > UI features).
 export const useAgentAccess = (matrix) => {
@@ -57,11 +35,13 @@ export const useAgentAccess = (matrix) => {
     if (Object.keys(UIStore.getState().matrices || {}).length === 0) UIActions.initialize();
     return () => UIStore.unlisten(onChange);
   }, []);
-  return Boolean(matrices) && MatrixCheck(matrix, AGENT_ACCESS);
+  return Boolean(matrices) && MatrixCheck(matrix, 'agentAccess');
 };
 
 function AuthToken({ currentUser }) {
-  const agentAccess = useAgentAccess(currentUser.matrix);
+  const agentUi = useAgentTokenUi({
+    agentAccess: useAgentAccess(currentUser.matrix), onChanged: () => UserActions.fetchCurrentUser(),
+  });
   const [show, setShow] = useState(false);
   const [lastToken, setLastToken] = useState(null);
   const [tokenToRevoke, setTokenToRevoke] = useState(null);
@@ -74,19 +54,6 @@ function AuthToken({ currentUser }) {
 
   const handleClose = useCallback(() => setShow(false), []);
   const handleShow = useCallback(() => setShow(true), []);
-
-  // A new key per opening gives the agent token modal fresh state; token null creates a new one.
-  const [agentModal, setAgentModal] = useState({ key: 0, show: false, token: null });
-  const openAgentModal = useCallback((token = null) => {
-    setAgentModal((current) => ({ key: current.key + 1, show: true, token }));
-  }, []);
-  const closeAgentModal = useCallback(() => setAgentModal((current) => ({ ...current, show: false })), []);
-
-  const [replaceModal, setReplaceModal] = useState({ key: 0, show: false, token: null });
-  const openReplaceModal = useCallback((token) => {
-    setReplaceModal((current) => ({ key: current.key + 1, show: true, token }));
-  }, []);
-  const closeReplaceModal = useCallback(() => setReplaceModal((current) => ({ ...current, show: false })), []);
 
   const sendOnRevoke = (payload) => {
     UsersFetcher.fetchRevokeAuthTokens(payload)
@@ -137,11 +104,7 @@ function AuthToken({ currentUser }) {
           For security reasons, it is not possible to create
           authentication tokens unless two-factor authentication is enabled.
         </Alert>
-        {agentAccess && (
-          <Card.Body>
-            <AgentActivityHint />
-          </Card.Body>
-        )}
+        <Card.Body>{agentUi.hint}</Card.Body>
       </Card>
     );
   }
@@ -157,34 +120,18 @@ function AuthToken({ currentUser }) {
         isWrongOtp={isWrongOtp}
       />
       <AuthTokenCard
-        agentAccess={agentAccess}
+        agentUi={agentUi}
         handleShow={handleShow}
-        onNewAgentToken={() => openAgentModal()}
         lastToken={lastToken}
         currentTokens={currentUser.tokens}
         onRevoke={handleOnRevoke}
-        onEditAgentToken={openAgentModal}
-        onReplace={openReplaceModal}
       />
       <AuthTokenFormModal
         show={show}
         handleClose={handleClose}
         setLastToken={setLastToken}
       />
-      <AgentTokenModal
-        key={agentModal.key}
-        show={agentModal.show}
-        token={agentModal.token}
-        onClose={closeAgentModal}
-        onSaved={() => UserActions.fetchCurrentUser()}
-      />
-      <ReplaceTokenModal
-        key={`replace-${replaceModal.key}`}
-        show={replaceModal.show}
-        token={replaceModal.token}
-        onClose={closeReplaceModal}
-        onReplaced={() => UserActions.fetchCurrentUser()}
-      />
+      {agentUi.dialogs}
     </>
   );
 }
@@ -198,7 +145,7 @@ AuthToken.propTypes = {
 };
 
 function AuthTokenCard({
-  agentAccess, handleShow, onNewAgentToken, lastToken, currentTokens, onRevoke, onEditAgentToken, onReplace
+  agentUi, handleShow, lastToken, currentTokens, onRevoke
 }) {
   const copyToClipboard = () => {
     if (navigator.clipboard && navigator.clipboard.writeText) {
@@ -249,46 +196,28 @@ function AuthTokenCard({
               Generate a new authentication token for secure access.
               Tokens are sensitive credentials and should be stored securely.
             </p>
-            {agentAccess ? (
-              <p>
-                For an AI assistant such as Claude or the KI-Toolbox, create an AI agent token: it only works for the
-                assistant&apos;s MCP connection and only within the collections and rights you choose.
-              </p>
-            ) : <AgentAccessOff />}
+            {agentUi.intro}
           </Col>
           <Col xs={4} className="d-flex flex-column align-items-start gap-2">
             <Button variant="primary" onClick={handleShow}>
               New Auth token
             </Button>
-            {agentAccess && (
-              <Button variant="outline-primary" onClick={onNewAgentToken}>
-                New AI agent token
-              </Button>
-            )}
+            {agentUi.newTokenButton}
           </Col>
         </Row>
-        <TokenList
-          tokens={currentTokens}
-          agentAccess={agentAccess}
-          onRevoke={onRevoke}
-          onEditAgentToken={onEditAgentToken}
-          onReplace={onReplace}
-        />
-        {agentAccess && <AgentActivityHint />}
+        <TokenList tokens={currentTokens} agentUi={agentUi} onRevoke={onRevoke} />
+        {agentUi.hint}
       </Card.Body>
     </Card>
   );
 }
 
 AuthTokenCard.propTypes = {
-  agentAccess: PropTypes.bool.isRequired,
+  agentUi: agentUiShape.isRequired,
   currentTokens: tokensShape.isRequired,
   lastToken: PropTypes.string,
   onRevoke: PropTypes.func.isRequired,
   handleShow: PropTypes.func.isRequired,
-  onNewAgentToken: PropTypes.func.isRequired,
-  onEditAgentToken: PropTypes.func.isRequired,
-  onReplace: PropTypes.func.isRequired,
 };
 
 AuthTokenCard.defaultProps = {
@@ -434,36 +363,7 @@ AuthTokenFormModal.propTypes = {
   handleClose: PropTypes.func.isRequired,
 };
 
-// Badge, scope and activity link of an agent token, under its name.
-export const AgentTokenScope = ({ token }) => (
-  <div className="auth-token__agent">
-    <Badge bg="info" className="me-2">AI agent</Badge>
-    <span className="text-body-secondary" title={collectionsTitle(token.agent_collections) || undefined}>
-      {scopeSummary(token.agent_permissions)}
-    </span>
-    <Button
-      variant="link"
-      size="sm"
-      className="p-0 ms-2 align-baseline"
-      onClick={() => AgentActivityStore.open({ apiTokenId: token.id })}
-    >
-      Activity
-    </Button>
-  </div>
-);
-
-AgentTokenScope.propTypes = {
-  token: PropTypes.shape({
-    id: PropTypes.number,
-    agent_permissions: PropTypes.shape({}),
-    agent_collections: PropTypes.arrayOf(PropTypes.shape({ id: PropTypes.number, label: PropTypes.string })),
-  }).isRequired,
-};
-
-// Without agent access an AI agent token is listed like any other, so it can still be revoked.
-const TokenList = ({
-  tokens, agentAccess, onRevoke, onEditAgentToken, onReplace,
-}) => {
+function TokenList({ tokens, agentUi, onRevoke }) {
   const formatDate = (timestamp) => {
     const date = new Date(timestamp * 1000); // if UNIX seconds
     const diffMs = date - new Date();
@@ -488,63 +388,33 @@ const TokenList = ({
             key={token.id || `${token.name}-${token.expires_at}`}
           >
             <td>
-              {token.connected_app ? `Connected app: ${token.connected_app.name}` : token.name}
-              {agentAccess && token.is_agent_token && <AgentTokenScope token={token} />}
-              {token.connected_app && (
-                <div className="small text-body-secondary">
-                  {token.last_used_at
-                    ? `Last used ${new Date(token.last_used_at * 1000).toLocaleString()}`
-                    : 'Not used yet'}
-                </div>
-              )}
+              {agentUi.tokenInfo(token)}
             </td>
 
             <td>{formatDate(token.expires_at)}</td>
             <td>
-              <div className="auth-token__actions">
-                <span className="auth-token__edit-slot">
-                  {agentAccess && token.is_agent_token && !token.revoked && (
-                    <Button variant="light" size="sm" onClick={() => onEditAgentToken(token)}>
-                      Edit permissions
-                    </Button>
-                  )}
-                </span>
-                <span className="auth-token__replace-slot">
-                  {agentAccess && token.is_agent_token && !token.revoked && !token.connected_app && (
-                    <Button variant="light" size="sm" onClick={() => onReplace(token)}>
-                      Replace
-                    </Button>
-                  )}
-                </span>
-                {!token.revoked
-                  ? (
-                    <Button
-                      variant="danger"
-                      size="sm"
-                      onClick={() => onRevoke(token)}
-                    >
-                      Revoke
-                    </Button>
-                  ) : <b>REVOKED</b>}
-              </div>
+              {agentUi.tokenActions(token, !token.revoked
+                ? (
+                  <Button
+                    variant="danger"
+                    size="sm"
+                    onClick={() => onRevoke(token)}
+                  >
+                    Revoke
+                  </Button>
+                ) : <b>REVOKED</b>)}
             </td>
           </tr>
         ))}
       </tbody>
     </Table>
   );
-};
+}
 
 TokenList.propTypes = {
   tokens: tokensShape.isRequired,
-  agentAccess: PropTypes.bool,
+  agentUi: agentUiShape.isRequired,
   onRevoke: PropTypes.func.isRequired,
-  onEditAgentToken: PropTypes.func.isRequired,
-  onReplace: PropTypes.func.isRequired,
-};
-
-TokenList.defaultProps = {
-  agentAccess: true,
 };
 
 export default AuthToken;
