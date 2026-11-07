@@ -40,14 +40,41 @@ RSpec.describe 'ImportWellplateSpreadsheet' do
       end
     end
 
-    context 'when wells are missing' do
-      let(:expected_error_messsage) do
-        ['Well A0003 is missing or at wrong position.', 'Well H0009 is missing or at wrong position.'].join("\n")
-      end
+    context 'when the sheet leaves rows blank' do
       let(:file_path) { Rails.root.join('spec/fixtures/import/wellplate_missing_wells.xlsx') }
 
-      it 'raises an exception' do
+      it 'imports the listed wells and leaves the others as they were' do
+        before = wellplate.wells.find_by(position_x: 3, position_y: 1).readouts
+        import.process!
+
+        expect(wellplate.wells.where.not(readouts: before).count).to eq 94
+        expect(wellplate.wells.find_by(position_x: 3, position_y: 1).readouts).to eq before
+      end
+    end
+
+    context 'when the sheet lists only some wells' do
+      let(:file_path) { Rails.root.join('spec/fixtures/import/wellplate_listed_wells.xlsx') }
+      let!(:wellplate) { create(:wellplate, attachments: [attachment]) }
+
+      it 'creates and fills just those wells' do
+        import.process!
+
+        expect(wellplate.reload.ordered_wells.pluck(:position_x, :position_y)).to eq((1..6).map { |x| [x, 1] })
+        expect(wellplate.ordered_wells.first.readouts).to eq [{ 'value' => 0.11, 'unit' => 'mg' },
+                                                               { 'value' => 1, 'unit' => 'GW' }]
+      end
+    end
+
+    context 'when positions are invalid' do
+      let(:expected_error_messsage) do
+        ['Row 3: well A13 is outside the 12 x 8 plate.', 'Row 4: well a1 is listed twice.',
+         "Row 5: 'well 4' is not a well position.", 'Row 6: the position is empty.'].join("\n")
+      end
+      let(:file_path) { Rails.root.join('spec/fixtures/import/wellplate_invalid_positions.xlsx') }
+
+      it 'raises an exception and imports nothing' do
         expect { import.process! }.to raise_error(StandardError, expected_error_messsage)
+        expect(wellplate.reload.readout_titles).to eq ['Activity', 'Compound Concentration']
       end
     end
 

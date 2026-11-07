@@ -4,6 +4,7 @@ require 'roo'
 
 module Import
   class ImportWellplateSpreadsheet
+    POSITION_FORMAT = /\A(?<row>[A-Z]{1,2})0*(?<column>[1-9]\d{0,2})\z/
     attr_reader :xlsx, :sheet, :error_messages, :wellplate, :molarity_discarded
 
     def initialize(wellplate_id:, attachment_id:)
@@ -84,30 +85,50 @@ module Import
       fail! if error_messages.any?
     end
 
+    # The sheet lists any subset of the plate's wells, each once; blank rows are skipped.
     def check_wells
-      # WellPosition.from_dimension(0, 0) is an empty list, so on an unsized
-      # plate the loop below would validate nothing and let any sheet through.
-      # import_data would then create wells at positions no grid can hold.
+      # On an unsized plate every position would be outside the grid.
       if @wellplate.width.to_i.zero? || @wellplate.height.to_i.zero?
         error_messages << 'Set the wellplate size before importing data.'
         fail!
       end
 
-      expected_positions = WellPosition.from_dimension(@wellplate.width, @wellplate.height)
-      wells = xlsx.column(1).drop(1)
-
-      expected_positions.each_with_index do |expected_position, index|
-        actual_position_for_index = WellPosition.from_string(wells[index])
-        error = "Well #{expected_position} is missing or at wrong position."
-        error_messages << error if actual_position_for_index != expected_position
-      end
+      @listed_rows = []
+      @listed = Set.new
+      @rows.each_with_index { |row, index| check_row(row, index + 2) unless row.all?(&:blank?) }
+      error_messages << 'The sheet lists no wells.' if @listed_rows.empty? && error_messages.empty?
 
       fail! if error_messages.any?
     end
 
+    def check_row(row, line)
+      cell = row[@position_index]
+      return error_messages << "Row #{line}: the position is empty." if cell.blank?
+
+      row_number, column = parse_position(cell)
+      return error_messages << "Row #{line}: '#{cell}' is not a well position." unless row_number
+
+      unless column <= @wellplate.width && row_number <= @wellplate.height
+        return error_messages << "Row #{line}: well #{cell} is outside the " \
+                                 "#{@wellplate.width} x #{@wellplate.height} plate."
+      end
+
+      return error_messages << "Row #{line}: well #{cell} is listed twice." unless @listed.add?([row_number, column])
+
+      @listed_rows << [WellPosition.new(x: column, y: row_number), row]
+    end
+
+    # @return [Array(Integer, Integer), nil] row and column of e.g. A01, A1 or AA0003 (rows A..Z, then AA..)
+    def parse_position(cell)
+      match = POSITION_FORMAT.match(cell.to_s.strip.upcase)
+      return unless match
+
+      row_number = match[:row].chars.reduce(0) { |number, letter| (number * 26) + letter.ord - 'A'.ord + 1 }
+      [row_number, match[:column].to_i]
+    end
+
     def import_data
-      @rows.map do |row|
-        position = WellPosition.from_string(row[@position_index])
+      @listed_rows.each do |position, row|
         well = Well.find_or_create_by!(wellplate_id: @wellplate.id, position_x: position.x, position_y: position.y)
 
         well.update!(readouts: build_readouts_from_row_data(row))
