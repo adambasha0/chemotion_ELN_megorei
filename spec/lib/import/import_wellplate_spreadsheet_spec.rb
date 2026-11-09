@@ -47,7 +47,7 @@ RSpec.describe 'ImportWellplateSpreadsheet' do
         before = wellplate.wells.find_by(position_x: 3, position_y: 1).readouts
         import.process!
 
-        expect(wellplate.wells.where.not(readouts: before).count).to eq 94
+        expect(wellplate.wells.reload.to_a.count { |well| well.readouts != before }).to eq 94
         expect(wellplate.wells.find_by(position_x: 3, position_y: 1).readouts).to eq before
       end
     end
