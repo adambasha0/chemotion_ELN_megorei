@@ -60,8 +60,9 @@ RSpec.describe 'ImportWellplateSpreadsheet' do
         import.process!
 
         expect(wellplate.reload.ordered_wells.pluck(:position_x, :position_y)).to eq((1..6).map { |x| [x, 1] })
-        expect(wellplate.ordered_wells.first.readouts).to eq [{ 'value' => 0.11, 'unit' => 'mg' },
-                                                               { 'value' => 1, 'unit' => 'GW' }]
+        expect(wellplate.ordered_wells.first.readouts).to eq [
+          { 'value' => 0.11, 'unit' => 'mg' }, { 'value' => 1, 'unit' => 'GW' }
+        ]
       end
     end
 

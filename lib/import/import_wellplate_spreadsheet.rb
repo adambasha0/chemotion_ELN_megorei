@@ -4,7 +4,7 @@ require 'roo'
 
 module Import
   class ImportWellplateSpreadsheet
-    POSITION_FORMAT = /\A(?<row>[A-Z]{1,2})0*(?<column>[1-9]\d{0,2})\z/
+    POSITION_FORMAT = /\A(?<row>[A-Z]{1,2})0*(?<column>[1-9]\d{0,2})\z/.freeze
     # Engines check this before telling users that a sheet may list only some wells.
     LISTED_WELLS = true
     attr_reader :xlsx, :sheet, :error_messages, :wellplate, :molarity_discarded
