@@ -1,4 +1,5 @@
 import React from 'react';
+import Module from 'module';
 import path from 'path';
 import expect from 'expect';
 import sinon from 'sinon';
@@ -106,10 +107,12 @@ describe('TokenList', () => {
 
 describe('the agent UI package', () => {
   // A second copy of either would break hooks and contexts in the package's components.
+  // Resolved as the package's own code asks, so a linked checkout's node_modules counts too.
   it('shares React and react-bootstrap with ELN', () => {
-    const pkg = path.dirname(require.resolve('@complat/chemotion-mcp-ui'));
+    const entry = require.resolve('@complat/chemotion-mcp-ui');
+    const fromPackage = { id: entry, filename: entry, paths: Module._nodeModulePaths(path.dirname(entry)) };
     ['react', 'react-dom', 'react-bootstrap'].forEach((name) => {
-      expect(require.resolve(name, { paths: [pkg] })).toEqual(require.resolve(name));
+      expect(Module._resolveFilename(name, fromPackage)).toEqual(require.resolve(name));
     });
   });
 });
