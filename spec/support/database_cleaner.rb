@@ -2,9 +2,12 @@
 
 DatabaseCleaner.allow_remote_database_url = (ENV['DOCKER'] == 'true')
 
+# Tables an engine keeps across examples, such as an append-only audit store.
+AUDIT_TABLES = -> { 'Mcp::Audit::TABLES'.safe_constantize || [] }
+
 RSpec.configure do |config|
   config.before(:suite) do
-    DatabaseCleaner.clean_with(:truncation)
+    DatabaseCleaner.clean_with(:truncation, except: AUDIT_TABLES.call)
   end
 
   config.before do
@@ -12,7 +15,7 @@ RSpec.configure do |config|
   end
 
   config.before(:each, js: true) do
-    DatabaseCleaner.strategy = :truncation
+    DatabaseCleaner.strategy = [:truncation, { except: AUDIT_TABLES.call }]
   end
 
   config.before do

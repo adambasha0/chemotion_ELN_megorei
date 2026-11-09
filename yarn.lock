@@ -1127,9 +1127,9 @@
     uuid "^13.0.0"
     zustand "^4.5.7"
 
-"@complat/chemotion-mcp-ui@github:adambasha0/chemotion_mcp#ui-v0.1.0":
-  version "0.1.0"
-  resolved "git+ssh://git@github.com/adambasha0/chemotion_mcp.git#2775a64138d34e642aecaa3d072d0d6e7e9dbc57"
+"@complat/chemotion-mcp-ui@link:../chemotion_mcp/frontend":
+  version "0.0.0"
+  uid ""
 
 "@complat/react-spectra-editor@1.8.5":
   version "1.8.5"

@@ -17,7 +17,7 @@ gem 'bibtex-ruby'
 gem 'bootsnap'
 gem 'bootstrap', '~> 5.3'
 gem 'charlock_holmes'
-gem 'chemotion_mcp', path: '../chemotion_mcp'
+gem 'chemotion_mcp', path: ENV.fetch('CHEMOTION_MCP_PATH', '../chemotion_mcp')
 gem 'closure_tree'
 gem 'countries'
 

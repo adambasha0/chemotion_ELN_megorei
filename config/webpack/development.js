@@ -28,4 +28,4 @@ const developmentConfig = {
   },
 };
 
-module.exports = merge(webpackConfig, developmentConfig);
+module.exports = merge(webpackConfig, developmentConfig, require('./linkedPackageAliases'));

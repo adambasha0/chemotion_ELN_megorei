@@ -1,9 +1,19 @@
-// Redirect cheerio/lib/utils → cheerio/utils for enzyme compatibility with cheerio 1.2.x
 const Module = require('module');
+const path = require('path');
+
+// The linked agent UI package has its own node_modules. Load the packages the webpack aliases share
+// (config/webpack/linkedPackageAliases.js) from the ELN's node_modules, so tests see one React.
+const LINKED_SHARED = new Set(['react', 'react-dom', 'react-bootstrap', 'prop-types', 'react-datepicker', 'moment']);
+const elnRoot = path.resolve(__dirname, '../..');
 const originalResolveFilename = Module._resolveFilename;
-Module._resolveFilename = function cheerioShim(request, parent, isMain, options) {
+Module._resolveFilename = function resolveShim(request, parent, isMain, options) {
+  // Redirect cheerio/lib/utils → cheerio/utils for enzyme compatibility with cheerio 1.2.x
   if (request === 'cheerio/lib/utils') {
     return originalResolveFilename.call(this, 'cheerio/utils', parent, isMain, options);
+  }
+  const fromLinkedPackage = parent?.filename && !parent.filename.startsWith(`${elnRoot}${path.sep}`);
+  if (fromLinkedPackage && LINKED_SHARED.has(request.split('/')[0])) {
+    return originalResolveFilename.call(this, request, parent, isMain, { ...options, paths: [elnRoot] });
   }
   return originalResolveFilename.call(this, request, parent, isMain, options);
 };

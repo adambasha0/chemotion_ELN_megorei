@@ -48,6 +48,7 @@ PATH
   remote: ../chemotion_mcp
   specs:
     chemotion_mcp (0.1.0)
+      fx (~> 0.8)
       rails (>= 6.1, < 8.0)
 
 GEM
