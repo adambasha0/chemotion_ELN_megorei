@@ -54,7 +54,9 @@ Rails.application.configure do
 
   # Stop the development & test logs from taking up to much space
   # https://stackoverflow.com/questions/7784057/ruby-on-rails-log-file-size-too-large/37499682#37499682
+  config.paths['log'] = ENV['RAILS_TEST_LOG'] if ENV['RAILS_TEST_LOG']
   config.logger = ActiveSupport::Logger.new(config.paths['log'].first, 1, 50.megabytes)
+  config.cache_store = :file_store, ENV['RAILS_TEST_CACHE_DIR'] if ENV['RAILS_TEST_CACHE_DIR']
 
   # ActiveJob test adapter for perform_enqueued_jobs / have_enqueued_job. application.rb
   # sets :delayed_job globally, and Rails 7.2's TestHelper no longer forces :test. The ENV

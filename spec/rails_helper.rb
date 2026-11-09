@@ -10,6 +10,8 @@ SimpleCov.formatters = SimpleCov::Formatter::MultiFormatter.new([
   SimpleCov::Formatter::LcovFormatter,
 ])
 
+SimpleCov.coverage_dir(ENV['COVERAGE_DIR']) if ENV['COVERAGE_DIR']
+
 SimpleCov.start 'rails' do
   add_group 'GraphQL', 'app/graphql'
   add_group 'REST API', 'app/api'
