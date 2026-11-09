@@ -299,6 +299,111 @@ RSpec.describe Reaction, type: :model do
     end
   end
 
+  describe 'replaced scheme image files' do
+    let(:images_dir) { Rails.public_path.join('images', 'reactions') }
+    let(:tag) { SecureRandom.hex(6) }
+    let(:old_name) { "scheme-old-#{tag}.svg" }
+    let(:new_name) { "scheme-new-#{tag}.svg" }
+    let(:middle_name) { "scheme-middle-#{tag}.svg" }
+    let(:composed) { { name: old_name } }
+    let(:composer) { instance_double(SVG::ReactionComposer) }
+    let!(:reaction) { create(:reaction) }
+
+    def scheme_file(name)
+      images_dir.join(name)
+    end
+
+    before do
+      FileUtils.mkdir_p(images_dir)
+      allow(SVG::ReactionComposer).to receive(:new).and_return(composer)
+      allow(composer).to receive(:compose_reaction_svg_and_save) do
+        scheme_file(composed[:name]).write('<svg></svg>')
+        composed[:name]
+      end
+      reaction.update!(name: 'first save')
+      composed[:name] = new_name
+    end
+
+    after do
+      [old_name, new_name, middle_name].each { |name| FileUtils.rm_f(scheme_file(name)) }
+    end
+
+    it 'marks that the previous file is deleted after the commit' do
+      expect(described_class::SCHEME_FILE_AFTER_COMMIT).to be(true)
+    end
+
+    it 'deletes the previous file once the save committed' do
+      reaction.update!(name: 'second save')
+
+      expect(scheme_file(old_name)).not_to exist
+      expect(scheme_file(new_name)).to exist
+      expect(reaction.reload.reaction_svg_file).to eq(new_name)
+    end
+
+    it 'keeps the previous file while the save is still inside an open transaction' do
+      described_class.transaction do
+        reaction.update!(name: 'second save')
+
+        expect(scheme_file(old_name)).to exist
+      end
+    end
+
+    it 'keeps the previous file and removes the new one when the save is rolled back' do
+      described_class.transaction do
+        reaction.update!(name: 'second save')
+        raise ActiveRecord::Rollback
+      end
+
+      expect(scheme_file(old_name)).to exist
+      expect(scheme_file(new_name)).not_to exist
+      expect(reaction.reload.reaction_svg_file).to eq(old_name)
+    end
+
+    it 'removes the new file of a first save that is rolled back' do
+      composed[:name] = middle_name
+      described_class.transaction do
+        create(:reaction)
+        raise ActiveRecord::Rollback
+      end
+
+      expect(scheme_file(middle_name)).not_to exist
+    end
+
+    it 'keeps the previous file when another reaction still names it' do
+      other = create(:reaction)
+      other.update_column(:reaction_svg_file, old_name) # rubocop:disable Rails/SkipsModelValidations
+
+      reaction.update!(name: 'second save')
+
+      expect(scheme_file(old_name)).to exist
+    end
+
+    it 'keeps the new file when another reaction names it and the save is rolled back' do
+      other = create(:reaction)
+      other.update_column(:reaction_svg_file, new_name) # rubocop:disable Rails/SkipsModelValidations
+      scheme_file(new_name).write('<svg></svg>')
+
+      described_class.transaction do
+        reaction.update!(name: 'second save')
+        raise ActiveRecord::Rollback
+      end
+
+      expect(scheme_file(new_name)).to exist
+    end
+
+    it 'deletes every replaced file when one transaction saves the scheme twice' do
+      described_class.transaction do
+        reaction.update!(name: 'second save')
+        composed[:name] = middle_name
+        reaction.update!(name: 'third save')
+      end
+
+      expect(scheme_file(old_name)).not_to exist
+      expect(scheme_file(new_name)).not_to exist
+      expect(scheme_file(middle_name)).to exist
+    end
+  end
+
   describe 'deletion' do
     let(:collection) { create(:collection) }
     let(:literature) { create(:literature, reaction: reaction) }

@@ -189,9 +189,13 @@ class Reaction < ApplicationRecord
   before_create :auto_set_short_label
 
   after_create :update_counter
+  after_commit :delete_replaced_svg_files
+  after_rollback :delete_unused_new_svg_files
 
   has_one :container, as: :containable
 
+  # Read by a host probe: the replaced scheme image is deleted only after the save commits.
+  SCHEME_FILE_AFTER_COMMIT = true
   CONCENTRATION_MODES = %w[solvents_only combined reaction_volume].freeze
 
   validates :reaction_type, inclusion: { in: Reaction.reaction_types.keys }
@@ -261,7 +265,7 @@ class Reaction < ApplicationRecord
         Rails.logger.info('**** SVG::ReactionComposer failed ***')
       end
     end
-    cleanup_previous_svg_file!
+    remember_svg_file_change
     reaction_svg_file
   end
 
@@ -386,13 +390,31 @@ class Reaction < ApplicationRecord
     self.reaction_svg_file = svg_file_name
   end
 
-  def cleanup_previous_svg_file!
-    return unless reaction_svg_file_changed? && reaction_svg_file_was.present?
+  def remember_svg_file_change
+    return unless reaction_svg_file_changed?
 
-    file_was = Rails.public_path.join('images', 'reactions', reaction_svg_file_was)
-    return unless Reaction.where(reaction_svg_file: reaction_svg_file_was).length < 2 && File.exist?(file_was)
+    (@svg_previous ||= []) << reaction_svg_file_was if reaction_svg_file_was.present?
+    (@svg_new ||= []) << reaction_svg_file if Reaction.with_deleted.where(reaction_svg_file: reaction_svg_file).none?
+  end
 
-    File.delete(file_was)
+  def delete_replaced_svg_files
+    (@svg_previous || []).each do |name|
+      delete_svg_file(name) if Reaction.where(reaction_svg_file: name).none?
+    end
+  ensure
+    @svg_previous = @svg_new = nil
+  end
+
+  def delete_unused_new_svg_files
+    (@svg_new || []).each do |name|
+      delete_svg_file(name) if Reaction.with_deleted.where(reaction_svg_file: name).none?
+    end
+  ensure
+    @svg_previous = @svg_new = nil
+  end
+
+  def delete_svg_file(name)
+    FileUtils.rm_f(Rails.public_path.join('images', 'reactions', name))
   end
 
   def scheme_composer(is_report: false)
