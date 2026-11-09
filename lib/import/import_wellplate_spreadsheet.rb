@@ -89,18 +89,38 @@ module Import
 
     # The sheet lists any subset of the plate's wells, each once; blank rows are skipped.
     def check_wells
-      # On an unsized plate every position would be outside the grid.
-      if @wellplate.width.to_i.zero? || @wellplate.height.to_i.zero?
-        error_messages << 'Set the wellplate size before importing data.'
-        fail!
-      end
-
+      check_size
       @listed_rows = []
       @listed = Set.new
       @rows.each_with_index { |row, index| check_row(row, index + 2) unless row.all?(&:blank?) }
       error_messages << 'The sheet lists no wells.' if @listed_rows.empty? && error_messages.empty?
+      check_readout_titles
 
       fail! if error_messages.any?
+    end
+
+    # On an unsized plate every position would be outside the grid.
+    def check_size
+      return unless @wellplate.width.to_i.zero? || @wellplate.height.to_i.zero?
+
+      error_messages << 'Set the wellplate size before importing data.'
+      fail!
+    end
+
+    # The plate names its readouts once, so a sheet may rename them only when no well it leaves out holds a value.
+    def check_readout_titles
+      return if error_messages.any? || value_prefixes == @wellplate.readout_titles
+
+      kept = @wellplate.wells.count { |well| @listed.exclude?([well.position_y, well.position_x]) && values?(well) }
+      return if kept.zero?
+
+      error_messages << "The sheet names the readouts #{value_prefixes.join(', ')}, but #{kept} wells it does not " \
+                        "list hold values under #{Array(@wellplate.readout_titles).join(', ')}. List those wells " \
+                        'too, or use the same readout names.'
+    end
+
+    def values?(well)
+      Array(well.readouts).any? { |readout| readout.is_a?(Hash) && readout.stringify_keys['value'].present? }
     end
 
     def check_row(row, line)

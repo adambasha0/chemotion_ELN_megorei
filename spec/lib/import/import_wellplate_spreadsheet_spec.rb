@@ -42,6 +42,9 @@ RSpec.describe 'ImportWellplateSpreadsheet' do
 
     context 'when the sheet leaves rows blank' do
       let(:file_path) { Rails.root.join('spec/fixtures/import/wellplate_missing_wells.xlsx') }
+      let!(:wellplate) do
+        create(:wellplate, :with_wells, readout_titles: %w[Readout1 Readout2], attachments: [attachment])
+      end
 
       it 'imports the listed wells and leaves the others as they were' do
         before = wellplate.wells.find_by(position_x: 3, position_y: 1).readouts
@@ -49,6 +52,22 @@ RSpec.describe 'ImportWellplateSpreadsheet' do
 
         expect(wellplate.wells.reload.to_a.count { |well| well.readouts != before }).to eq 94
         expect(wellplate.wells.find_by(position_x: 3, position_y: 1).readouts).to eq before
+      end
+    end
+
+    context 'when a sheet that lists some wells names other readouts than wells it leaves out hold' do
+      let(:file_path) { Rails.root.join('spec/fixtures/import/wellplate_listed_wells.xlsx') }
+      let(:expected_error_messsage) do
+        'The sheet names the readouts Readout1, Readout2, but 90 wells it does not list hold values under ' \
+          'Activity, Compound Concentration. List those wells too, or use the same readout names.'
+      end
+
+      it 'refuses the sheet and changes nothing' do
+        before = wellplate.wells.order(:id).pluck(:readouts)
+
+        expect { import.process! }.to raise_error(StandardError, expected_error_messsage)
+        expect(wellplate.reload.readout_titles).to eq ['Activity', 'Compound Concentration']
+        expect(wellplate.wells.order(:id).pluck(:readouts)).to eq before
       end
     end
 
