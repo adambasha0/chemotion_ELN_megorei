@@ -337,4 +337,52 @@ RSpec.describe User do
       expect(user.reload.counters['samples']).to be_nil
     end
   end
+
+  describe '#reserve_counter_range' do
+    let(:described_method) { :increment_counter }
+    let(:user) { create(:user, counters: { 'samples' => '10' }) }
+
+    it 'returns consecutive numbers after the stored value' do
+      expect(user.reserve_counter_range('samples', 5).to_a).to eq([11, 12, 13, 14, 15])
+      expect(user.reload.counters['samples']).to eq('15')
+    end
+
+    it 'leaves the next number after the reserved ones' do
+      user.reserve_counter_range('samples', 5)
+
+      expect(user.send(described_method, 'samples')).to eq(16)
+    end
+
+    it 'refuses a count below one' do
+      expect { user.reserve_counter_range('samples', 0) }.to raise_error(ArgumentError)
+    end
+
+    it 'returns nil for an unknown key' do
+      expect(user.reserve_counter_range('no_such_counter', 2)).to be_nil
+    end
+
+    context 'when two database connections reserve at the same time' do
+      # Real commits are needed so that both connections see the user: use the truncation strategy.
+      before do
+        DatabaseCleaner.clean
+        DatabaseCleaner.strategy = :truncation
+        DatabaseCleaner.start
+      end
+
+      it 'hands out two ranges that do not overlap' do
+        user_id = create(:user, counters: { 'samples' => '0' }).id
+        threads = Array.new(2) do
+          Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do
+              described_class.find(user_id).reserve_counter_range('samples', 5)
+            end
+          end
+        end
+        ranges = threads.map { |thread| thread.join(30) ? thread.value : raise('a thread did not finish') }
+
+        expect(ranges.flat_map(&:to_a).sort).to eq((1..10).to_a)
+        expect(described_class.find(user_id).counters['samples']).to eq('10')
+      end
+    end
+  end
 end

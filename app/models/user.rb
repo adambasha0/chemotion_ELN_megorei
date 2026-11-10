@@ -344,6 +344,17 @@ class User < ApplicationRecord
     value.to_i
   end
 
+  # Takes count consecutive numbers of a counter in one statement and returns them as a Range (nil for an unknown
+  # key). The statement commits at once only outside a transaction: call it before opening a batch transaction,
+  # otherwise the numbers roll back with it and the user row stays locked until it ends.
+  def reserve_counter_range(key, count)
+    count = Integer(count)
+    raise ArgumentError, 'count must be at least 1' if count < 1
+
+    last = increment_counter(key, count) # rubocop:disable Rails/SkipsModelValidations
+    (last - count + 1)..last if last
+  end
+
   def profile
     super || create_profile
   end
