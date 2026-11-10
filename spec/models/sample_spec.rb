@@ -466,6 +466,112 @@ RSpec.describe Sample do
     end
   end
 
+  describe 'short label numbers' do
+    let(:user) { create(:person) }
+    let(:collection) { create(:collection, user_id: user.id) }
+
+    def short_label_number(sample)
+      sample.short_label[/\d+\z/].to_i
+    end
+
+    it 'counts one number per sample' do
+      first = create(:sample, creator: user, collections: [collection])
+      second = create(:sample, creator: user, collections: [collection])
+
+      expect([short_label_number(first), short_label_number(second)]).to eq([1, 2])
+      expect(user.reload.counters['samples']).to eq('2')
+    end
+
+    it 'counts the number of a label given by the caller' do
+      sample = build(:sample, creator: user, collections: [collection], short_label: "#{user.name_abbreviation}-7",
+                              molecule: create(:molecule))
+
+      expect { sample.save! }.to change { user.reload.counters['samples'].to_i }.by(1)
+    end
+
+    it 'does not use a number again after a rolled-back save' do
+      expect do
+        described_class.transaction do
+          create(:sample, creator: user, collections: [collection])
+          raise ActiveRecord::Rollback
+        end
+      end.not_to(change { user.reload.counters['samples'] })
+
+      expect(short_label_number(create(:sample, creator: user, collections: [collection]))).to eq(1)
+    end
+
+    it 'does not move the counter for a child sample' do
+      parent = create(:sample, creator: user, collections: [collection])
+
+      expect { create(:sample, creator: user, parent: parent, collections: [collection], short_label: 'NEW SAMPLE') }
+        .not_to(change { user.reload.counters['samples'] })
+    end
+
+    context 'when two database connections create samples at the same time' do
+      # Real commits are needed so that the second connection sees the user: use the truncation strategy.
+      before do
+        DatabaseCleaner.clean
+        DatabaseCleaner.strategy = :truncation
+        DatabaseCleaner.start
+      end
+
+      it 'hands out 11 different labels and counts to 11' do
+        user_id = create(:person).id
+        collection_id = create(:collection, user_id: user_id).id
+        ten_started = Queue.new
+        one_pid = Queue.new
+        one_may_finish = Queue.new
+        build_sample = lambda do
+          create(:sample, creator: User.find(user_id), collections: [Collection.find(collection_id)])
+        end
+        blocked = lambda do |pid|
+          ActiveRecord::Base.connection.select_value("SELECT cardinality(pg_blocking_pids(#{Integer(pid)})) > 0")
+        end
+
+        ten = Thread.new do
+          ActiveRecord::Base.connection_pool.with_connection do
+            described_class.transaction do
+              build_sample.call
+              ten_started << true
+              Timeout.timeout(30) { one_may_finish.pop }
+              9.times { build_sample.call }
+            end
+          end
+        end
+        one = nil
+        begin
+          Timeout.timeout(30) { ten_started.pop }
+          one = Thread.new do
+            ActiveRecord::Base.connection_pool.with_connection do
+              one_pid << ActiveRecord::Base.connection.select_value('SELECT pg_backend_pid()')
+              build_sample.call
+            end
+          end
+          pid = Timeout.timeout(30) { one_pid.pop }
+          50.times { blocked.call(pid) ? break : sleep(0.1) }
+          raise 'the second connection never waited for the first' unless blocked.call(pid)
+        ensure
+          one_may_finish << true
+          [ten, one].compact.each { |thread| thread.join(30) || raise('a thread did not finish') }
+        end
+
+        labels = described_class.where(created_by: user_id).pluck(:short_label)
+        expect(labels.size).to eq(11)
+        expect(labels.uniq.size).to eq(11)
+        expect(User.find(user_id).counters['samples']).to eq('11')
+      end
+    end
+
+    it 'leaves the label alone when the counter cannot be raised because the user row is gone' do
+      sample = build(:sample, creator: user, collections: [collection], short_label: 'NEW SAMPLE')
+      allow(user).to receive(:increment_counter).with('samples').and_return(nil)
+
+      sample.send(:auto_set_short_label)
+
+      expect(sample.short_label).to eq('NEW SAMPLE')
+    end
+  end
+
   describe '#convert_amount_to_mol' do
     let(:molecule) { create(:molecule, molecular_weight: 100.0) }
     let(:sample) { create(:sample, molecule: molecule, purity: 1.0, density: 1.2, molarity_value: 0.5) }

@@ -79,6 +79,24 @@ RSpec.describe Reaction, type: :model do
     end
   end
 
+  describe 'short label numbers' do
+    let(:user) { create(:person) }
+
+    it 'counts one number per reaction' do
+      user.update!(counters: user.counters.merge('reactions' => '4'))
+      first = create(:reaction, creator: user)
+      second = create(:reaction, creator: user)
+
+      expect([first, second].map { |reaction| reaction.short_label[/\d+\z/].to_i }).to eq([5, 6])
+      expect(user.reload.counters['reactions']).to eq('6')
+    end
+
+    it 'counts a reaction created with its own label' do
+      expect { create(:reaction, creator: user, short_label: 'R-own') }
+        .to change { user.reload.counters['reactions'].to_i }.by(1)
+    end
+  end
+
   describe 'taggable' do
     it_behaves_like 'taggable_element_before_and_after_create'
     it_behaves_like 'taggable_element_before_and_after_collection_update'

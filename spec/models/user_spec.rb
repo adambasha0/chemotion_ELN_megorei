@@ -269,5 +269,72 @@ RSpec.describe User do
     it 'increments the counter for non default element when a value preset' do
       expect { user.send(described_method, some_key) }.to change { user.reload.counters[some_key].to_i }.by(1)
     end
+
+    it 'returns the new value' do
+      user.update!(counters: { 'samples' => '4' })
+
+      expect(user.send(described_method, 'samples')).to eq(5)
+    end
+
+    it 'takes the next number from the stored value when this copy of the user is stale' do
+      user.update!(counters: { 'samples' => '4' })
+      stale_copy = described_class.find(user.id)
+      user.send(described_method, 'samples')
+
+      expect(stale_copy.send(described_method, 'samples')).to eq(6)
+      expect(user.reload.counters['samples']).to eq('6')
+    end
+
+    it 'does not write an older counter back when a stale copy of the user saves' do
+      user.update!(counters: { 'samples' => '4' })
+      stale_copy = described_class.find(user.id)
+      user.send(described_method, 'samples')
+
+      stale_copy.update!(first_name: 'Changed')
+
+      expect(user.reload.counters['samples']).to eq('5')
+    end
+
+    it 'does not write an older counter back when the same user saves after an increment' do
+      user.update!(counters: { 'samples' => '4' })
+      user.send(described_method, 'samples')
+
+      expect { user.update!(first_name: 'Changed') }.not_to(change { user.reload.counters['samples'] })
+    end
+
+    it 'keeps the in-memory counter equal to the stored one and the user unchanged' do
+      user.send(described_method, 'samples')
+
+      expect(user.counters['samples']).to eq(user.reload.counters['samples'])
+      expect(user).not_to be_changed
+    end
+
+    it 'does nothing for an unknown key without a stored value' do
+      expect(user.send(described_method, 'no_such_counter')).to be_nil
+    end
+
+    it 'counts a stored empty or non-numeric value as 0' do
+      user.update!(counters: { 'samples' => '', 'reactions' => 'abc', 'wellplates' => '-3' })
+
+      expect(user.send(described_method, 'samples')).to eq(1)
+      expect(user.send(described_method, 'reactions')).to eq(1)
+      expect(user.send(described_method, 'wellplates')).to eq(-2)
+    end
+
+    it 'saves a user that is not saved yet, with the counter raised' do
+      new_user = build(:user, counters: { 'samples' => '2' })
+
+      expect(new_user.send(described_method, 'samples')).to eq(3)
+      expect(new_user).to be_persisted
+      expect(new_user.reload.counters['samples']).to eq('3')
+    end
+
+    it 'returns nil and leaves the counter alone when the row of the user is gone' do
+      gone = described_class.find(user.id)
+      gone.id = -1
+
+      expect(gone.send(described_method, 'samples')).to be_nil
+      expect(user.reload.counters['samples']).to be_nil
+    end
   end
 end

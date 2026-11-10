@@ -194,9 +194,10 @@ class SequenceBasedMacromoleculeSample < ApplicationRecord
     return unless user
 
     prefix = 'sbmmS'
-    abbr = user.name_abbreviation
-    self.short_label = "#{abbr}-#{prefix}#{user.counters['sequence_based_macromolecule_samples'].to_i.succ}"
-    user.increment_counter 'sequence_based_macromolecule_samples' # rubocop:disable Rails/SkipsModelValidations
+    number = user.increment_counter 'sequence_based_macromolecule_samples' # rubocop:disable Rails/SkipsModelValidations
+    return unless number
+
+    self.short_label = "#{user.name_abbreviation}-#{prefix}#{number}"
   end
 
   def counter_for_split_short_label

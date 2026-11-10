@@ -318,14 +318,30 @@ class User < ApplicationRecord
   #   - samples, reactions, wellplates, celllines, device_descriptions
   #   - or a Generic Element
   # The counter is use to generate short labels as the first counter part of the label (ex the 5 in `JD-5-2`)
+  # A saved user is incremented with one UPDATE on its row, so concurrent callers get different numbers and a stale
+  # copy of the user cannot move the counter backwards. Inside a transaction the row stays locked until it ends.
+  # A stored value that is empty or not a number counts as 0.
   # @param [String] key The key of the counter to increment
-  # @return [String] The new integer value of the counter as String
-  def increment_counter(key)
+  # @param [Integer] by How many numbers to take at once
+  # @return [Integer, nil] The new value of the counter (the last number taken), nil when the user's row is gone
+  def increment_counter(key, by = 1)
     return if counters[key].blank? && !key.in?(COUNTER_KEYS)
+    return increment_unsaved_counter(key, by) if new_record?
 
-    counters[key] = counters[key].to_i.next
-    save!
-    counters[key]
+    value = self.class.connection.select_value(
+      self.class.sanitize_sql_array(
+        [
+          'UPDATE users SET counters = COALESCE(counters, \'\'::hstore) || ' \
+          'hstore(:key, (CASE WHEN counters -> :key ~ \'^-?[0-9]{1,18}$\' THEN (counters -> :key)::bigint ELSE 0 END ' \
+          '+ :by)::text), updated_at = :now WHERE id = :id RETURNING counters -> :key',
+          { key: key, by: Integer(by), now: Time.current, id: id },
+        ],
+      ),
+    )
+    return if value.nil?
+
+    sync_counter(key, value.to_i)
+    value.to_i
   end
 
   def profile
@@ -496,6 +512,22 @@ class User < ApplicationRecord
   end
 
   private
+
+  # A user that is not saved yet cannot be reached by anyone else, so the counter is raised in memory and the
+  # user saved, as it always was.
+  def increment_unsaved_counter(key, by)
+    counters[key] = (counters[key].to_i + Integer(by)).to_s
+    save!
+    counters[key].to_i
+  end
+
+  # Mirrors a counter the database already holds, without marking the column as changed (unless other
+  # counter edits are pending), so a later save of this user does not write an older copy back.
+  def sync_counter(key, value)
+    pending = counters_changed?
+    self.counters = counters.merge(key => value.to_s)
+    clear_attribute_changes([:counters]) unless pending
+  end
 
   # These user collections are locked, i.e., the user is not allowed to:
   # - rename it

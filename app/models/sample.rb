@@ -762,6 +762,7 @@ class Sample < ApplicationRecord
   # rubocop: disable Metrics/PerceivedComplexity
 
   def auto_set_short_label
+    @short_label_number_taken = false
     sh_label = self['short_label']
     return if /solvents?|reactants?/.match?(sh_label)
     return if short_label && !short_label_changed?
@@ -770,13 +771,20 @@ class Sample < ApplicationRecord
       if parent && (parent_label = parent.short_label) !~ /solvents?|reactants?/
         self.short_label = "#{parent_label}-#{parent.children.count.to_i.succ}"
       elsif creator && creator.counters['samples']
-        abbr = creator.name_abbreviation
-        self.short_label = "#{abbr}-#{creator.counters['samples'].to_i.succ}"
+        take_creator_short_label
       end
     elsif !sh_label && creator && creator.counters['samples']
-      abbr = creator.name_abbreviation
-      self.short_label = "#{abbr}-#{creator.counters['samples'].to_i.succ}"
+      take_creator_short_label
     end
+  end
+
+  # The number comes from one atomic increment, so it is not handed out twice; update_counter must not count it again.
+  def take_creator_short_label
+    number = creator.increment_counter('samples') # rubocop:disable Rails/SkipsModelValidations
+    return unless number
+
+    @short_label_number_taken = true
+    self.short_label = "#{creator.name_abbreviation}-#{number}"
   end
 
   # rubocop: enable Metrics/AbcSize
@@ -784,6 +792,7 @@ class Sample < ApplicationRecord
   # rubocop: enable Metrics/PerceivedComplexity
 
   def update_counter
+    return if @short_label_number_taken
     return if short_label =~ /solvents?|reactants?/ || parent
     return unless saved_change_to_short_label?
     return unless /^#{creator.name_abbreviation}-\d+$/.match?(short_label)

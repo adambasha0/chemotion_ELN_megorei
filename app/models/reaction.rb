@@ -311,14 +311,20 @@ class Reaction < ApplicationRecord
   end
 
   def auto_set_short_label
+    @short_label_number_taken = false
     return if short_label.present?
 
     prefix = creator.reaction_name_prefix
-    counter = creator.counters['reactions'].succ
+    counter = creator.increment_counter 'reactions' # rubocop:disable Rails/SkipsModelValidations
+    return unless counter
+
+    @short_label_number_taken = true
     self.short_label = "#{creator.initials}-#{prefix}#{counter}"
   end
 
   def update_counter
+    return if @short_label_number_taken
+
     creator.increment_counter 'reactions'
   end
 
