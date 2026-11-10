@@ -22,6 +22,7 @@ class SvgReactionRendering
 
       reaction_svg_file = reaction.send(:update_svg_file!)
       reaction.update_columns(reaction_svg_file: reaction_svg_file)
+      reaction.delete_replaced_svg_files
       @logger.info("Rendered SVG for Reaction #{reaction.id}")
     rescue StandardError => e
       @logger.error("Rendering SVG for Reaction #{reaction.id} failed: #{e.message}")

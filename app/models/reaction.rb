@@ -269,6 +269,15 @@ class Reaction < ApplicationRecord
     reaction_svg_file
   end
 
+  # Runs after a commit; callers that store the scheme with update_columns (no commit callbacks) call it themselves.
+  def delete_replaced_svg_files
+    (@svg_previous || []).each do |name|
+      delete_svg_file(name) if Reaction.where(reaction_svg_file: name).none?
+    end
+  ensure
+    @svg_previous = @svg_new = nil
+  end
+
   # A freshly composed, report-styled scheme (larger text; solvents/temperature/duration/conditions/
   # yield overlaid on the arrow, see SVG::ReactionComposer's `is_report` option) — as opposed to
   # #reaction_svg_file, which is the plain persisted scheme. Not persisted to the reaction itself;
@@ -395,14 +404,6 @@ class Reaction < ApplicationRecord
 
     (@svg_previous ||= []) << reaction_svg_file_was if reaction_svg_file_was.present?
     (@svg_new ||= []) << reaction_svg_file if Reaction.with_deleted.where(reaction_svg_file: reaction_svg_file).none?
-  end
-
-  def delete_replaced_svg_files
-    (@svg_previous || []).each do |name|
-      delete_svg_file(name) if Reaction.where(reaction_svg_file: name).none?
-    end
-  ensure
-    @svg_previous = @svg_new = nil
   end
 
   def delete_unused_new_svg_files

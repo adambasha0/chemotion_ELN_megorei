@@ -340,6 +340,15 @@ RSpec.describe Reaction, type: :model do
       expect(reaction.reload.reaction_svg_file).to eq(new_name)
     end
 
+    it 'deletes the previous file when the scheme is stored without a save' do
+      reaction.update_svg_file!
+      reaction.update_columns(reaction_svg_file: new_name) # rubocop:disable Rails/SkipsModelValidations
+      reaction.delete_replaced_svg_files
+
+      expect(scheme_file(old_name)).not_to exist
+      expect(scheme_file(new_name)).to exist
+    end
+
     it 'keeps the previous file while the save is still inside an open transaction' do
       described_class.transaction do
         reaction.update!(name: 'second save')
