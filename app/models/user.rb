@@ -120,8 +120,8 @@ class User < ApplicationRecord
   has_many :calendar_entries, foreign_key: :created_by, inverse_of: :creator, dependent: :destroy
   has_many :comments, foreign_key: :created_by, inverse_of: :creator, dependent: :destroy
   has_many :api_tokens, dependent: :destroy
-  has_many :agent_sessions, dependent: :delete_all
-  has_many :agent_actions, dependent: :delete_all
+  has_many :agent_sessions
+  has_many :agent_actions
 
   accepts_nested_attributes_for :affiliations, :profile
 
