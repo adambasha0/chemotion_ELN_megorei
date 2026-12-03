@@ -328,16 +328,16 @@ class User < ApplicationRecord
     return if counters[key].blank? && !key.in?(COUNTER_KEYS)
     return increment_unsaved_counter(key, by) if new_record?
 
-    value = self.class.connection.select_value(
-      self.class.sanitize_sql_array(
-        [
-          'UPDATE users SET counters = COALESCE(counters, \'\'::hstore) || ' \
-          'hstore(:key, (CASE WHEN counters -> :key ~ \'^-?[0-9]{1,18}$\' THEN (counters -> :key)::bigint ELSE 0 END ' \
-          '+ :by)::text), updated_at = :now WHERE id = :id RETURNING counters -> :key',
-          { key: key, by: Integer(by), now: Time.current, id: id },
-        ],
-      ),
+    sql = self.class.sanitize_sql_array(
+      [
+        'UPDATE users SET counters = COALESCE(counters, \'\'::hstore) || ' \
+        'hstore(:key, (CASE WHEN counters -> :key ~ \'^-?[0-9]{1,18}$\' THEN (counters -> :key)::bigint ELSE 0 END ' \
+        '+ :by)::text), updated_at = :now WHERE id = :id RETURNING counters -> :key',
+        { key: key, by: Integer(by), now: Time.current, id: id },
+      ],
     )
+    # with_connection (Rails 7.2) reuses the connection of an open transaction, so the row lock is held until it ends.
+    value = self.class.with_connection { |connection| connection.select_value(sql) }
     return if value.nil?
 
     sync_counter(key, value.to_i)
