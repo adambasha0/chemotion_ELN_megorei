@@ -10,7 +10,7 @@
 #
 # It's strongly recommended that you check this file into your version control system.
 
-ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
+ActiveRecord::Schema[7.2].define(version: 2026_11_17_110000) do
   create_schema "rdkit"
 
   # These are extensions that must be enabled in order to support this database
@@ -61,14 +61,40 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
     t.bigint "approved_by_id"
     t.datetime "approved_at", precision: nil
     t.text "searchable_text"
+    t.text "args_digest"
+    t.text "idempotency_key"
+    t.uuid "lineage_id"
+    t.text "agent_label"
+    t.string "client_name"
+    t.string "client_version"
+    t.string "protocol_version"
+    t.text "operation_ids", array: true
+    t.text "audit_level"
+    t.boolean "via_gateway", default: false, null: false
     t.index ["agent_session_id"], name: "index_agent_actions_on_agent_session_id"
     t.index ["api_token_id", "id"], name: "index_agent_actions_on_api_token_id_and_id"
+    t.index ["api_token_id", "idempotency_key"], name: "index_agent_actions_on_token_and_key", unique: true, where: "(idempotency_key IS NOT NULL)"
+    t.index ["api_token_id", "tool_name", "args_digest"], name: "index_agent_actions_inflight", unique: true, where: "((status)::text = ANY (ARRAY[('running'::character varying)::text, ('pending'::character varying)::text]))"
     t.index ["record_changes"], name: "index_agent_actions_on_record_changes", opclass: :jsonb_path_ops, using: :gin
     t.index ["searchable_text"], name: "index_agent_actions_on_searchable_text_trgm", opclass: :gin_trgm_ops, using: :gin
+    t.index ["updated_at"], name: "index_agent_actions_on_updated_at_running", where: "((status)::text = 'running'::text)"
     t.index ["user_id", "created_at"], name: "index_agent_actions_on_user_id_and_created_at"
     t.index ["user_id", "expires_at"], name: "index_agent_actions_on_user_id_pending", where: "((status)::text = 'pending'::text)"
     t.index ["user_id", "id"], name: "index_agent_actions_on_user_id_and_id"
     t.index ["user_id"], name: "index_agent_actions_on_user_id_unreviewed", where: "((review_state)::text = 'unreviewed'::text)"
+  end
+
+  create_table "agent_record_images", force: :cascade do |t|
+    t.bigint "agent_action_id", null: false
+    t.string "record_type", null: false
+    t.string "record_id", null: false
+    t.string "kind", null: false
+    t.jsonb "before", default: {}, null: false
+    t.jsonb "after", default: {}, null: false
+    t.datetime "created_at", precision: nil, null: false
+    t.jsonb "held_by", default: {}, null: false
+    t.index ["agent_action_id", "record_type", "record_id"], name: "index_agent_record_images_on_action", unique: true
+    t.index ["record_type", "record_id"], name: "index_agent_record_images_on_record_type_and_record_id"
   end
 
   create_table "agent_sessions", id: :uuid, default: -> { "gen_random_uuid()" }, force: :cascade do |t|
@@ -114,9 +140,11 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
     t.bigint "oauth_client_id"
     t.datetime "last_used_at", precision: nil
     t.bigint "replaces_token_id"
+    t.uuid "lineage_id", default: -> { "gen_random_uuid()" }, null: false
     t.index ["oauth_client_id"], name: "index_api_tokens_on_oauth_client_id"
     t.index ["replaces_token_id"], name: "index_api_tokens_on_replaces_token_id"
     t.index ["token_digest"], name: "index_api_tokens_on_token_digest", unique: true
+    t.index ["user_id", "lineage_id"], name: "index_api_tokens_on_user_id_and_lineage_id"
     t.index ["user_id"], name: "index_api_tokens_on_user_id"
   end
 
@@ -999,6 +1027,119 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
     t.datetime "updated_at", precision: nil
     t.datetime "deleted_at", precision: nil
     t.index ["name"], name: "index_matrices_on_name", unique: true
+  end
+
+  create_table "mcp_audit_events", force: :cascade do |t|
+    t.integer "schema_version", default: 1, null: false
+    t.timestamptz "occurred_at", default: -> { "clock_timestamp()" }, null: false
+    t.text "kind", null: false
+    t.text "op"
+    t.text "via"
+    t.jsonb "principal"
+    t.jsonb "agent"
+    t.jsonb "client"
+    t.jsonb "approver"
+    t.jsonb "approval_basis"
+    t.jsonb "correlation"
+    t.jsonb "records"
+    t.jsonb "items"
+    t.jsonb "digests"
+    t.text "outcome"
+    t.text "code"
+    t.text "audit_level"
+    t.uuid "lineage_id"
+    t.jsonb "token_snapshot"
+    t.jsonb "resolved_scope"
+    t.text "request_id"
+    t.bigint "seq"
+    t.binary "prev_hash"
+    t.binary "hash"
+    t.index ["kind"], name: "index_mcp_audit_events_on_kind"
+    t.index ["occurred_at"], name: "index_mcp_audit_events_on_occurred_at"
+    t.index ["seq"], name: "index_mcp_audit_events_on_seq", unique: true, where: "(seq IS NOT NULL)"
+    t.check_constraint "audit_level = ANY (ARRAY['chain'::text, 'operational'::text])", name: "mcp_audit_events_level"
+  end
+
+  create_table "mcp_audit_open_counts", force: :cascade do |t|
+    t.bigint "token_id", null: false
+    t.text "tool_name", null: false
+    t.text "code", null: false
+    t.timestamptz "window_start", null: false
+    t.integer "count", default: 0, null: false
+    t.text "id_digest"
+    t.jsonb "first_ids", default: [], null: false
+    t.integer "distinct_ids", default: 0, null: false
+    t.bigint "seen_ids", default: [], null: false, array: true
+    t.bigint "user_id"
+    t.index ["token_id", "tool_name", "code", "window_start"], name: "index_mcp_audit_open_counts_on_key", unique: true
+    t.index ["window_start"], name: "index_mcp_audit_open_counts_on_window_start"
+  end
+
+  create_table "mcp_audit_texts", force: :cascade do |t|
+    t.text "text_class", null: false
+    t.binary "salt"
+    t.binary "digest", null: false
+    t.text "text"
+    t.timestamptz "erased_at"
+    t.bigint "erasure_event_id"
+    t.bigint "hold_event_id"
+    t.boolean "held", default: false, null: false
+    t.timestamptz "created_at", default: -> { "clock_timestamp()" }, null: false
+    t.bigint "hold_event_ids", array: true
+    t.index ["erasure_event_id"], name: "index_mcp_audit_texts_on_erasure_event_id", where: "(erasure_event_id IS NOT NULL)"
+    t.index ["hold_event_id"], name: "index_mcp_audit_texts_on_hold_event_id", where: "(hold_event_id IS NOT NULL)"
+    t.index ["hold_event_ids"], name: "index_mcp_audit_texts_on_hold_event_ids", where: "(hold_event_ids IS NOT NULL)", using: :gin
+    t.index ["text_class", "created_at"], name: "index_mcp_audit_texts_on_text_class_and_created_at", where: "(text IS NOT NULL)"
+    t.check_constraint "text_class = ANY (ARRAY['name'::text, 'reason'::text, 'note'::text, 'ip'::text, 'before_image'::text])", name: "mcp_audit_texts_class"
+  end
+
+  create_table "mcp_operation_counts", force: :cascade do |t|
+    t.text "operation_id", null: false
+    t.date "day", null: false
+    t.integer "finds", default: 0, null: false
+    t.integer "describes", default: 0, null: false
+    t.integer "runs", default: 0, null: false
+    t.datetime "created_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
+    t.datetime "updated_at", default: -> { "CURRENT_TIMESTAMP" }, null: false
+    t.index ["operation_id", "day"], name: "index_mcp_operation_counts_on_operation_id_and_day", unique: true
+  end
+
+  create_table "mcp_plan_items", force: :cascade do |t|
+    t.bigint "mcp_plan_id", null: false
+    t.integer "ordinal", null: false
+    t.string "element_type", null: false
+    t.string "record_id"
+    t.string "ref"
+    t.jsonb "guard", default: {}, null: false
+    t.jsonb "patch", default: {}, null: false
+    t.string "status", null: false
+    t.string "message"
+    t.jsonb "candidates"
+    t.string "result_id"
+    t.string "record_version"
+    t.datetime "created_updated_at", precision: nil
+    t.boolean "deselected", default: false, null: false
+    t.datetime "created_at", precision: nil, null: false
+    t.index ["mcp_plan_id", "ordinal"], name: "index_mcp_plan_items_on_mcp_plan_id_and_ordinal", unique: true
+    t.index ["mcp_plan_id", "status"], name: "index_mcp_plan_items_on_mcp_plan_id_and_status"
+    t.check_constraint "status::text = ANY (ARRAY['planned'::character varying::text, 'applied'::character varying::text, 'ambiguous'::character varying::text, 'not_found'::character varying::text, 'read_only'::character varying::text])", name: "mcp_plan_items_status_known"
+  end
+
+  create_table "mcp_plans", force: :cascade do |t|
+    t.bigint "agent_action_id", null: false
+    t.bigint "user_id", null: false
+    t.uuid "lineage_id"
+    t.string "kind", null: false
+    t.string "status", default: "planned", null: false
+    t.string "digest", null: false
+    t.datetime "expires_at", precision: nil
+    t.jsonb "summary", default: {}, null: false
+    t.datetime "created_at", null: false
+    t.datetime "updated_at", null: false
+    t.index ["agent_action_id"], name: "index_mcp_plans_on_agent_action_id"
+    t.index ["status", "expires_at"], name: "index_mcp_plans_on_status_and_expires_at"
+    t.index ["user_id"], name: "index_mcp_plans_on_user_id"
+    t.check_constraint "status::text = ANY (ARRAY['planned'::character varying::text, 'applying'::character varying::text, 'applied'::character varying::text, 'stale'::character varying::text, 'refused'::character varying::text, 'expired'::character varying::text, 'cancelled'::character varying::text])", name: "mcp_plans_status_known"
   end
 
   create_table "measurements", force: :cascade do |t|
@@ -1987,6 +2128,7 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
   add_foreign_key "agent_actions", "agent_sessions", on_delete: :nullify
   add_foreign_key "agent_actions", "api_tokens", on_delete: :nullify
   add_foreign_key "agent_actions", "users"
+  add_foreign_key "agent_record_images", "agent_actions", on_delete: :cascade
   add_foreign_key "agent_sessions", "api_tokens", on_delete: :nullify
   add_foreign_key "agent_sessions", "users"
   add_foreign_key "api_tokens", "api_tokens", column: "replaces_token_id", on_delete: :nullify
@@ -2002,6 +2144,9 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
   add_foreign_key "dose_resp_outputs", "dose_resp_requests"
   add_foreign_key "layer_tracks", "layers", column: "identifier", primary_key: "identifier"
   add_foreign_key "literals", "literatures"
+  add_foreign_key "mcp_plan_items", "mcp_plans", on_delete: :cascade
+  add_foreign_key "mcp_plans", "agent_actions", on_delete: :cascade
+  add_foreign_key "mcp_plans", "users"
   add_foreign_key "oauth_authorization_codes", "api_tokens", on_delete: :nullify
   add_foreign_key "oauth_authorization_codes", "oauth_clients", on_delete: :cascade
   add_foreign_key "oauth_authorization_codes", "users", on_delete: :cascade
@@ -2904,6 +3049,234 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
       END;
       $function$
   SQL
+  create_function :mcp_audit_blank_ips, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.mcp_audit_blank_ips(p_cutoff timestamp with time zone, p_event_id bigint)
+       RETURNS bigint[]
+       LANGUAGE plpgsql
+       SECURITY DEFINER
+       SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+      AS $function$
+      DECLARE
+        changed bigint[];
+        named bigint[];
+        ev mcp_audit_events%ROWTYPE;
+      BEGIN
+        IF p_event_id IS NOT NULL THEN
+          PERFORM pg_advisory_xact_lock(hashtext('mcp_audit_event'), (p_event_id % 2147483647)::int);
+        END IF;
+        SELECT e.* INTO ev FROM mcp_audit_events e WHERE e.id = p_event_id AND e.kind = 'ip_blanked';
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'mcp_audit_blank_ips: event % is not an existing ip_blanked event', p_event_id
+            USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF p_cutoff IS NULL OR (ev.items->>'cutoff') IS NULL OR (ev.items->>'first_id') IS NULL
+           OR (ev.items->>'last_id') IS NULL OR (ev.items->>'count') IS NULL THEN
+          RAISE EXCEPTION 'mcp_audit_blank_ips: the event does not describe a batch' USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF p_cutoff > (ev.items->>'cutoff')::timestamptz THEN
+          RAISE EXCEPTION 'mcp_audit_blank_ips: the cutoff is later than the one the event recorded'
+            USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF EXISTS (SELECT 1 FROM mcp_audit_texts t WHERE t.erasure_event_id = p_event_id) THEN
+          RAISE EXCEPTION 'mcp_audit_blank_ips: event % was used by an earlier call', p_event_id USING ERRCODE = 'restrict_violation';
+        END IF;
+        PERFORM set_config('mcp_audit.writer', 'blank_ips', true);
+        WITH done AS (
+          UPDATE mcp_audit_texts t SET text = NULL, salt = NULL, erased_at = clock_timestamp(), erasure_event_id = p_event_id
+          WHERE t.text_class = 'ip' AND t.created_at < p_cutoff AND NOT t.held AND t.text IS NOT NULL
+            AND t.id BETWEEN (ev.items->>'first_id')::bigint AND (ev.items->>'last_id')::bigint RETURNING t.id)
+        SELECT coalesce(array_agg(id ORDER BY id), '{}') INTO changed FROM done;
+        PERFORM set_config('mcp_audit.writer', '', true);
+        IF cardinality(changed) = 0 THEN
+          RAISE EXCEPTION 'mcp_audit_blank_ips: no text row would change' USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF cardinality(changed) <> (ev.items->>'count')::int THEN
+          RAISE EXCEPTION 'mcp_audit_blank_ips: changed % of % rows the event counted', cardinality(changed),
+            (ev.items->>'count')::int USING ERRCODE = 'restrict_violation';
+        END IF;
+
+        RETURN changed;
+      END
+      $function$
+  SQL
+  create_function :mcp_audit_erase, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.mcp_audit_erase(p_text_ids bigint[], p_event_id bigint)
+       RETURNS bigint[]
+       LANGUAGE plpgsql
+       SECURITY DEFINER
+       SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+      AS $function$
+      DECLARE
+        changed bigint[];
+        named bigint[];
+        ev mcp_audit_events%ROWTYPE;
+      BEGIN
+        IF p_event_id IS NOT NULL THEN
+          PERFORM pg_advisory_xact_lock(hashtext('mcp_audit_event'), (p_event_id % 2147483647)::int);
+        END IF;
+        SELECT e.* INTO ev FROM mcp_audit_events e WHERE e.id = p_event_id AND e.kind = 'erasure';
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'mcp_audit_erase: event % is not an existing erasure event', p_event_id
+            USING ERRCODE = 'restrict_violation';
+        END IF;
+        SELECT ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.items->'text_ids') = 'array' THEN e.items->'text_ids' ELSE '[]'::jsonb END)::bigint) INTO named FROM mcp_audit_events e WHERE e.id = p_event_id;
+        IF p_text_ids IS NULL OR NOT (p_text_ids <@ named) THEN
+          RAISE EXCEPTION 'mcp_audit_erase: the event does not name every requested text' USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF EXISTS (SELECT 1 FROM mcp_audit_texts t WHERE t.erasure_event_id = p_event_id) THEN
+          RAISE EXCEPTION 'mcp_audit_erase: event % was used by an earlier call', p_event_id USING ERRCODE = 'restrict_violation';
+        END IF;
+        PERFORM set_config('mcp_audit.writer', 'erase', true);
+        WITH done AS (UPDATE mcp_audit_texts t SET text = NULL, salt = NULL, erased_at = clock_timestamp(), erasure_event_id = p_event_id WHERE t.id = ANY(p_text_ids) AND NOT t.held AND t.text IS NOT NULL RETURNING t.id)
+        SELECT coalesce(array_agg(id ORDER BY id), '{}') INTO changed FROM done;
+        PERFORM set_config('mcp_audit.writer', '', true);
+        IF cardinality(changed) = 0 THEN
+          RAISE EXCEPTION 'mcp_audit_erase: no text row would change' USING ERRCODE = 'restrict_violation';
+        END IF;
+
+        RETURN changed;
+      END
+      $function$
+  SQL
+  create_function :mcp_audit_hold, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.mcp_audit_hold(p_text_ids bigint[], p_held boolean, p_event_id bigint)
+       RETURNS bigint[]
+       LANGUAGE plpgsql
+       SECURITY DEFINER
+       SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+      AS $function$
+      DECLARE
+        changed bigint[];
+        named bigint[];
+        ev mcp_audit_events%ROWTYPE;
+      BEGIN
+        IF p_held IS NULL THEN
+          RAISE EXCEPTION 'mcp_audit_hold: held must be true or false' USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF p_event_id IS NOT NULL THEN
+          PERFORM pg_advisory_xact_lock(hashtext('mcp_audit_event'), (p_event_id % 2147483647)::int);
+        END IF;
+        SELECT e.* INTO ev FROM mcp_audit_events e WHERE e.id = p_event_id AND e.kind = 'legal_hold';
+        IF NOT FOUND THEN
+          RAISE EXCEPTION 'mcp_audit_hold: event % is not an existing legal_hold event', p_event_id
+            USING ERRCODE = 'restrict_violation';
+        END IF;
+        SELECT ARRAY(SELECT jsonb_array_elements_text(CASE WHEN jsonb_typeof(e.items->'text_ids') = 'array' THEN e.items->'text_ids' ELSE '[]'::jsonb END)::bigint) INTO named FROM mcp_audit_events e WHERE e.id = p_event_id;
+        IF p_text_ids IS NULL OR NOT (p_text_ids <@ named) THEN
+          RAISE EXCEPTION 'mcp_audit_hold: the event does not name every requested text' USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF (ev.items->>'held')::boolean IS DISTINCT FROM p_held THEN
+          RAISE EXCEPTION 'mcp_audit_hold: the flag does not match the event' USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF NOT coalesce(jsonb_typeof(ev.digests->'reason') = 'object' AND EXISTS (
+             SELECT 1 FROM mcp_audit_texts r
+             WHERE r.text_class = 'reason' AND r.id = (ev.digests->'reason'->>'id')::bigint
+               AND r.digest = decode(ev.digests->'reason'->>'digest', 'hex')), false) THEN
+          RAISE EXCEPTION 'mcp_audit_hold: the event carries no reason digest of a stored reason text'
+            USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF EXISTS (SELECT 1 FROM mcp_audit_texts t WHERE t.hold_event_ids @> ARRAY[p_event_id]) THEN
+          RAISE EXCEPTION 'mcp_audit_hold: event % was used by an earlier call', p_event_id USING ERRCODE = 'restrict_violation';
+        END IF;
+        PERFORM set_config('mcp_audit.writer', 'hold', true);
+        WITH done AS (
+          UPDATE mcp_audit_texts t SET held = p_held, hold_event_id = p_event_id,
+            hold_event_ids = coalesce(t.hold_event_ids, '{}') || p_event_id
+          WHERE t.id = ANY(p_text_ids) AND t.held IS DISTINCT FROM p_held RETURNING t.id)
+        SELECT coalesce(array_agg(id ORDER BY id), '{}') INTO changed FROM done;
+        PERFORM set_config('mcp_audit.writer', '', true);
+        IF cardinality(changed) = 0 THEN
+          RAISE EXCEPTION 'mcp_audit_hold: no text row would change' USING ERRCODE = 'restrict_violation';
+        END IF;
+        RETURN changed;
+      END
+      $function$
+  SQL
+  create_function :mcp_audit_refuse_change, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.mcp_audit_refuse_change()
+       RETURNS trigger
+       LANGUAGE plpgsql
+      AS $function$
+      BEGIN
+        RAISE EXCEPTION 'mcp_audit: % on % is refused, the audit store is append-only', TG_OP, TG_TABLE_NAME
+          USING ERRCODE = 'restrict_violation';
+      END
+      $function$
+  SQL
+  create_function :mcp_audit_texts_guard_insert, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.mcp_audit_texts_guard_insert()
+       RETURNS trigger
+       LANGUAGE plpgsql
+       SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+      AS $function$
+      BEGIN
+        IF NEW.text IS NULL OR NEW.held OR NEW.erased_at IS NOT NULL OR NEW.erasure_event_id IS NOT NULL
+           OR NEW.hold_event_id IS NOT NULL OR NEW.hold_event_ids IS NOT NULL THEN
+          RAISE EXCEPTION 'mcp_audit: a new text must carry its text and no hold or erasure' USING ERRCODE = 'restrict_violation';
+        END IF;
+        IF NEW.created_at > clock_timestamp() THEN
+          NEW.created_at := clock_timestamp();
+        END IF;
+        RETURN NEW;
+      END
+      $function$
+  SQL
+  create_function :mcp_audit_texts_guard_update, sql_definition: <<-'SQL'
+      CREATE OR REPLACE FUNCTION public.mcp_audit_texts_guard_update()
+       RETURNS trigger
+       LANGUAGE plpgsql
+       SET search_path TO 'pg_catalog', 'public', 'pg_temp'
+      AS $function$
+      DECLARE
+        writer text := current_setting('mcp_audit.writer', true);
+        refusal text := 'mcp_audit: this change to mcp_audit_texts is not allowed';
+        ev mcp_audit_events%ROWTYPE;
+      BEGIN
+        IF NEW.id IS DISTINCT FROM OLD.id OR NEW.text_class IS DISTINCT FROM OLD.text_class
+           OR NEW.digest IS DISTINCT FROM OLD.digest OR NEW.created_at IS DISTINCT FROM OLD.created_at THEN
+          RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+        END IF;
+
+        IF writer IN ('erase', 'blank_ips') THEN
+          IF OLD.held OR OLD.text IS NULL OR NEW.text IS NOT NULL OR NEW.salt IS NOT NULL OR NEW.erased_at IS NULL
+             OR NEW.erasure_event_id IS NULL OR NEW.held IS DISTINCT FROM OLD.held
+             OR NEW.hold_event_id IS DISTINCT FROM OLD.hold_event_id
+             OR NEW.hold_event_ids IS DISTINCT FROM OLD.hold_event_ids THEN
+            RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+          END IF;
+          SELECT * INTO ev FROM mcp_audit_events WHERE id = NEW.erasure_event_id;
+          IF NOT FOUND THEN
+            RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+          END IF;
+          IF writer = 'erase' THEN
+            IF ev.kind <> 'erasure' OR NOT coalesce(ev.items->'text_ids' @> to_jsonb(NEW.id), false) THEN
+              RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+            END IF;
+          ELSIF ev.kind <> 'ip_blanked' OR OLD.text_class <> 'ip'
+                OR NOT coalesce(NEW.id BETWEEN (ev.items->>'first_id')::bigint AND (ev.items->>'last_id')::bigint, false)
+                OR NOT coalesce(OLD.created_at < (ev.items->>'cutoff')::timestamptz, false) THEN
+            RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+          END IF;
+        ELSIF writer = 'hold' THEN
+          IF NEW.text IS DISTINCT FROM OLD.text OR NEW.salt IS DISTINCT FROM OLD.salt
+             OR NEW.erased_at IS DISTINCT FROM OLD.erased_at
+             OR NEW.erasure_event_id IS DISTINCT FROM OLD.erasure_event_id OR NEW.hold_event_id IS NULL
+             OR NEW.hold_event_ids IS DISTINCT FROM (coalesce(OLD.hold_event_ids, '{}') || NEW.hold_event_id)
+             OR coalesce(OLD.hold_event_ids @> ARRAY[NEW.hold_event_id], false) THEN
+            RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+          END IF;
+          SELECT * INTO ev FROM mcp_audit_events WHERE id = NEW.hold_event_id;
+          IF NOT FOUND OR ev.kind <> 'legal_hold' OR NOT coalesce(ev.items->'text_ids' @> to_jsonb(NEW.id), false)
+             OR (ev.items->>'held')::boolean IS DISTINCT FROM NEW.held THEN
+            RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+          END IF;
+        ELSE
+          RAISE EXCEPTION '%', refusal USING ERRCODE = 'restrict_violation';
+        END IF;
+        RETURN NEW;
+      END
+      $function$
+  SQL
 
 
   create_trigger :logidze_on_reactions, sql_definition: <<-SQL
@@ -2965,6 +3338,24 @@ ActiveRecord::Schema[7.2].define(version: 2026_10_30_140000) do
   SQL
   create_trigger :logidze_on_elements_wellplates, sql_definition: <<-SQL
       CREATE TRIGGER logidze_on_elements_wellplates BEFORE INSERT OR UPDATE ON public.elements_wellplates FOR EACH ROW WHEN ((COALESCE(current_setting('logidze.disabled'::text, true), ''::text) <> 'on'::text)) EXECUTE FUNCTION logidze_logger('null', 'updated_at')
+  SQL
+  create_trigger :mcp_audit_events_no_change, sql_definition: <<-SQL
+      CREATE TRIGGER mcp_audit_events_no_change BEFORE DELETE OR UPDATE ON public.mcp_audit_events FOR EACH ROW EXECUTE FUNCTION mcp_audit_refuse_change()
+  SQL
+  create_trigger :mcp_audit_events_no_truncate, sql_definition: <<-SQL
+      CREATE TRIGGER mcp_audit_events_no_truncate BEFORE TRUNCATE ON public.mcp_audit_events FOR EACH STATEMENT EXECUTE FUNCTION mcp_audit_refuse_change()
+  SQL
+  create_trigger :mcp_audit_texts_no_truncate, sql_definition: <<-SQL
+      CREATE TRIGGER mcp_audit_texts_no_truncate BEFORE TRUNCATE ON public.mcp_audit_texts FOR EACH STATEMENT EXECUTE FUNCTION mcp_audit_refuse_change()
+  SQL
+  create_trigger :mcp_audit_texts_no_delete, sql_definition: <<-SQL
+      CREATE TRIGGER mcp_audit_texts_no_delete BEFORE DELETE ON public.mcp_audit_texts FOR EACH ROW EXECUTE FUNCTION mcp_audit_refuse_change()
+  SQL
+  create_trigger :mcp_audit_texts_guard_update, sql_definition: <<-SQL
+      CREATE TRIGGER mcp_audit_texts_guard_update BEFORE UPDATE ON public.mcp_audit_texts FOR EACH ROW EXECUTE FUNCTION mcp_audit_texts_guard_update()
+  SQL
+  create_trigger :mcp_audit_texts_guard_insert, sql_definition: <<-SQL
+      CREATE TRIGGER mcp_audit_texts_guard_insert BEFORE INSERT ON public.mcp_audit_texts FOR EACH ROW EXECUTE FUNCTION mcp_audit_texts_guard_insert()
   SQL
 
   create_view "literal_groups", sql_definition: <<-SQL
