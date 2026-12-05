@@ -11,16 +11,7 @@ module QuillUtils
     input = parse_input(content)
     input = filter_image(input) if without_image
 
-    # prepare and convert input as file if input too large (`ulimit -s` is usually 8192)
-    file = nil
-    if input.to_s.size > 4000
-      file = input_as_file(input)
-      return new.convert_from_file(file.path)
-    end
-
-    new.convert(input)
-  ensure
-    file&.close!
+    convert_input(input)
   end
 
   # desc: whether the quill delta is visually empty (no text was ever typed), without spawning a
@@ -36,6 +27,20 @@ module QuillUtils
   end
 
   private
+
+  # desc: convert the ops (json string) in a node process
+  def convert_input(input)
+    # prepare and convert input as file if input too large (`ulimit -s` is usually 8192)
+    file = nil
+    if input.to_s.size > 4000
+      file = input_as_file(input)
+      return new.convert_from_file(file.path)
+    end
+
+    new.convert(input)
+  ensure
+    file&.close!
+  end
 
   # desc: the ops array of a quill delta given as json string, hash or array; nil if it is none of these
   def delta_ops_array(content)

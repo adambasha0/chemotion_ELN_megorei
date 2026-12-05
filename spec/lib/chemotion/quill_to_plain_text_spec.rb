@@ -109,4 +109,66 @@ RSpec.describe 'QuillToPlainText' do
       end
     end
   end
+
+  describe 'hardening' do
+    let(:pids) { [] }
+
+    def alive?(pid)
+      Process.kill(0, pid)
+      true
+    rescue Errno::ESRCH
+      false
+    end
+
+    before do
+      allow(Open3).to receive(:popen3).and_wrap_original do |original, *args, **kwargs|
+        original.call(*args, **kwargs).tap { |process| pids << process[3].pid }
+      end
+    end
+
+    context 'when the delta is over MAX_INPUT_SIZE' do
+      let(:text) { 'a' * (Chemotion::QuillToPlainText::MAX_INPUT_SIZE + 1) }
+      let(:delta) { { 'ops' => [{ 'insert' => text }, { 'insert' => { 'image' => 'data:image/png;base64,AAAA' } }] } }
+
+      it 'converts it in Ruby without a node process' do
+        expect(lib.convert(delta)).to eq "#{text} "
+        expect(pids).to be_empty
+      end
+    end
+
+    context 'when the node process hangs' do
+      let(:hanging) do
+        Chemotion::MetaSchmooze.new(
+          root: Rails.root.to_s,
+          schmooze_methods: { convert: ->(_) { 'function(){ return new Promise(function(){}); }' } },
+        )
+      end
+
+      before do
+        allow(Chemotion::MetaSchmooze).to receive(:timeout).and_return(2)
+        allow(Chemotion::QuillToPlainText).to receive(:new).and_return(hanging)
+        allow(Rails.logger).to receive(:warn)
+      end
+
+      it 'kills it and falls back to the Ruby conversion' do
+        delta = [{ insert: "Hello\n" }, { insert: { formula: 'x' } }, { insert: 'world' }]
+
+        expect(lib.convert(delta)).to eq "Hello\n world"
+        expect(Rails.logger).to have_received(:warn).with(/took over 2 s; converted in Ruby instead/)
+        expect(pids).to all(satisfy { |pid| !alive?(pid) })
+      end
+    end
+
+    context 'when called from several threads at once' do
+      it 'converts each delta with its own process and leaves none running' do
+        results = Array.new(6) do |index|
+          Thread.new { lib.convert([{ insert: "text #{index}" }]) }
+        end.map(&:value)
+
+        expect(results).to eq(Array.new(6) { |index| "text #{index}" })
+        expect(pids.size).to eq 6
+        expect(pids).to all(satisfy { |pid| !alive?(pid) })
+      end
+    end
+  end
 end
