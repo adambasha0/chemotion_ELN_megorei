@@ -393,7 +393,8 @@ const sampleAnalysesFormatPattern = {
 };
 
 const formatAnalysisContent = function autoFormatAnalysisContentByPattern(analysis) {
-  const content = _.cloneDeep(analysis.extended_metadata.content);
+  // ContainerEntity leaves content out when an analysis has none stored
+  const content = _.cloneDeep(analysis.extended_metadata.content || { ops: [] });
   let kind = analysis.extended_metadata.kind || '';
   kind = kind.split('|')[0] || kind;
   const type = `_${kind.toLowerCase().replace(/ /g, '')}`;
