@@ -13,6 +13,7 @@ import GenericKlassFetcher from 'src/fetchers/GenericKlassFetcher';
 import LoadingActions from 'src/stores/alt/actions/LoadingActions';
 import { GenericMenu, Unauthorized } from 'src/apps/generic/GenericUtils';
 import { notification, submit } from 'src/apps/generic/Utils';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 const FN_ID = 'GenericSegments';
 
@@ -366,7 +367,9 @@ export default class GenericSegmentsAdmin extends React.Component {
       <div className="vw-90 my-auto mx-auto">
         <GenericMenu userName={currentUser.name} text={FN_ID} />
         <div className="mt-3">
-          {this.renderGrid()}
+          <ErrorBoundary>
+            {this.renderGrid()}
+          </ErrorBoundary>
         </div>
         <Notifications />
         <LoadingModal />
