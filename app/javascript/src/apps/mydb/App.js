@@ -6,6 +6,7 @@ import Topbar from 'src/apps/mydb/mainNavigation/topbar/Topbar';
 
 import FlowViewerModal from 'src/apps/generic/FlowViewerModal';
 import Elements from 'src/apps/mydb/elements/Elements';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import InboxModal from 'src/apps/mydb/inbox/InboxModal';
 import Calendar from 'src/components/calendar/Calendar';
 import LoadingModal from 'src/components/common/LoadingModal';
@@ -81,7 +82,9 @@ class App extends Component {
         <Sidebar />
         <div className="d-flex flex-column flex-grow-1">
           <Topbar />
-          <Elements />
+          <ErrorBoundary>
+            <Elements />
+          </ErrorBoundary>
         </div>
       </div>
     );

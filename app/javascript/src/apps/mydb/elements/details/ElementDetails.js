@@ -27,7 +27,8 @@ import SequenceBasedMacromoleculeSampleDetails from 'src/apps/mydb/elements/deta
 import ExplorerContainer from 'src/apps/mydb/elements/details/explorer/ExplorerContainer';
 import LiteratureDetails from 'src/apps/mydb/elements/details/literature/LiteratureDetails';
 import ElementIcon from 'src/components/common/ElementIcon';
-import CreateElementButton from '../../../../components/navigation/CreateElementButton';
+import CreateElementButton from 'src/components/navigation/CreateElementButton';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 const tabInfoHash = {
   metadata: {
@@ -277,10 +278,12 @@ export default class ElementDetails extends Component {
           unmountOnExit
           title={this.tabTitle(el)}
         >
-          {!Array.isArray(el) && !el.isNew && el.id != null && (
-            <AgentChangeHint type={el.type} id={el.id} element={el} unsaved={!!el.isPendingToSave} />
-          )}
-          {this.content(el)}
+          <ErrorBoundary key={`${el.type}-${el.id}`}>
+            {!Array.isArray(el) && !el.isNew && el.id != null && (
+              <AgentChangeHint type={el.type} id={el.id} element={el} unsaved={!!el.isPendingToSave} />
+            )}
+            {this.content(el)}
+          </ErrorBoundary>
         </Tab>
       ));
 
