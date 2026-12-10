@@ -7,6 +7,7 @@ import SampleTaskSidebarButton from 'src/components/sampleTaskInbox/SampleTaskSi
 import useWeighingTasksEnabled from 'src/components/sampleTaskInbox/useWeighingTasksEnabled';
 import OpenCalendarButton from 'src/components/calendar/OpenCalendarButton';
 import NoticeButton from 'src/apps/mydb/mainNavigation/topbar/NoticeButton';
+import { AgentNewsWidget } from '@complat/chemotion-mcp-ui';
 
 const Topbar = () => {
   const hasWeighingTasks = useWeighingTasksEnabled();
@@ -18,6 +19,7 @@ const Topbar = () => {
         {hasWeighingTasks && <SampleTaskSidebarButton />}
         <OpenCalendarButton />
         <NoticeButton />
+        <AgentNewsWidget placement="topbar" />
       </div>
       <div className="d-flex align-items-center gap-2">
         <ScanCodeButton />
