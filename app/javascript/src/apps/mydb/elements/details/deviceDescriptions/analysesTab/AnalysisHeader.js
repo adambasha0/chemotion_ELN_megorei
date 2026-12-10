@@ -13,6 +13,7 @@ import { instrumentText } from 'src/utilities/ElementUtils';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import UIStore from 'src/stores/alt/stores/UIStore';
 import UserStore from 'src/stores/alt/stores/UserStore';
+import { oneLineContent } from 'src/utilities/quillFormat';
 
 function AnalysisHeader({ container, readonly }) {
   const deviceDescriptionsStore = useContext(StoreContext).deviceDescriptions;
@@ -147,13 +148,7 @@ function AnalysisHeader({ container, readonly }) {
   const instText = ` - ${instrumentText(container)}`;
   const status = container.extended_metadata.status || '';
   const content = container.extended_metadata.content || { ops: [{ insert: '' }] };
-  const contentOneLine = {
-    ops: content.ops.map((x) => {
-      const c = { ...x };
-      if (c.insert) c.insert = c.insert.replace(/\n/g, ' ');
-      return c;
-    }),
-  };
+  const contentOneLine = oneLineContent(content);
   const onPreferredThumbnailChange = (preferredId) => {
     // eslint-disable-next-line no-param-reassign, react/prop-types
     container.extended_metadata = { ...container.extended_metadata, preferred_thumbnail: preferredId };
