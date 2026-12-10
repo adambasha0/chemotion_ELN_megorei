@@ -1,4 +1,5 @@
-import React, { Component } from 'react';
+import React, { Component, useContext } from 'react';
+import { observer } from 'mobx-react';
 
 import ElementDragLayer from 'src/components/ElementDragLayer';
 import Sidebar from 'src/apps/mydb/mainNavigation/sidebar/Sidebar';
@@ -20,9 +21,27 @@ import InboxActions from 'src/stores/alt/actions/InboxActions';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import OnEventListen from 'src/utilities/UserTemplatesHelpers';
 
-class App extends Component {
-  static contextType = StoreContext;
+// The weighing tasks and the calendar stay mounted while closed, so their boundaries follow the
+// show flag; it is read here, not in App, so that opening one does not render the app again.
+const SampleTaskInboxBoundary = observer(() => {
+  const { sampleTasks } = useContext(StoreContext);
+  return (
+    <ErrorBoundary show={sampleTasks.inboxVisible} onHide={sampleTasks.hideSampleTaskInbox}>
+      <SampleTaskInbox />
+    </ErrorBoundary>
+  );
+});
 
+const CalendarBoundary = observer(() => {
+  const { calendar } = useContext(StoreContext);
+  return (
+    <ErrorBoundary show={calendar.show_calendar} onHide={() => calendar.closeCalendar()}>
+      <Calendar />
+    </ErrorBoundary>
+  );
+});
+
+class App extends Component {
   componentDidMount() {
     UserActions.fetchOlsRxno();
     UserActions.fetchOlsChmo();
@@ -95,7 +114,6 @@ class App extends Component {
   }
 
   renderModals() {
-    const { sampleTasks, calendar } = this.context;
     return (
       <>
         <ErrorBoundary><Notifications /></ErrorBoundary>
@@ -107,12 +125,8 @@ class App extends Component {
         <ErrorBoundary onHide={InboxActions.toggleInboxModal}>
           <InboxModal />
         </ErrorBoundary>
-        <ErrorBoundary onHide={() => sampleTasks.hideSampleTaskInbox()}>
-          <SampleTaskInbox />
-        </ErrorBoundary>
-        <ErrorBoundary onHide={() => calendar.closeCalendar()}>
-          <Calendar />
-        </ErrorBoundary>
+        <SampleTaskInboxBoundary />
+        <CalendarBoundary />
         <ErrorBoundary><WorkshopGuideDrawer /></ErrorBoundary>
       </>
     );

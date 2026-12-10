@@ -674,20 +674,20 @@ export default class UserAuth extends Component {
           </Dropdown.Menu>
         </Dropdown>
 
-        <ErrorBoundary onHide={() => this.handleClose()}>
+        <ErrorBoundary show={this.state.showModal} onHide={() => this.handleClose()}>
           {this.renderModal()}
         </ErrorBoundary>
         <ErrorBoundary onHide={this.handleSettingsHide}>
           {this.renderSettings()}
         </ErrorBoundary>
-        <ErrorBoundary onHide={() => this.handleLabelClose()}>
+        <ErrorBoundary show={showLabelModal} onHide={() => this.handleLabelClose()}>
           <UserLabelModal
             showLabelModal={showLabelModal}
             onHide={() => this.handleLabelClose()}
           />
         </ErrorBoundary>
         {showSubscription && this.renderSubscribeModal()}
-        <ErrorBoundary onHide={this.handleDeviceMetadataModalClose}>
+        <ErrorBoundary show={this.state.showDeviceMetadataModal} onHide={this.handleDeviceMetadataModalClose}>
           {this.renderDeviceMetadataModal()}
         </ErrorBoundary>
         {/* An element opened from the activity view must not stay behind the settings overlay. */}
