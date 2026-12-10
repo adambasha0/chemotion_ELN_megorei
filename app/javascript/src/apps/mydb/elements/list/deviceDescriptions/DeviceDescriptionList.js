@@ -7,7 +7,7 @@ import ElementGroupsRenderer from 'src/apps/mydb/elements/list/renderers/Element
 
 import { observer } from 'mobx-react';
 import { StoreContext } from 'src/stores/mobx/RootStore';
-import DeviceDescription from 'src/models/DeviceDescription';
+import DeviceDescription, { listedOntologies } from 'src/models/DeviceDescription';
 
 // The group of a device description by one of its fields. A field never filled in comes back as null
 // (e.g. serial_number, the default grouping): it is grouped as '[empty]' and must not crash the list.
@@ -73,13 +73,16 @@ function DeviceDescriptionList({
   const groupedByValue = deviceDescriptionsStore.list_grouped_by;
 
   const getGroupKey = useCallback((element) => {
+    // an ontology can come without data, or without a label in it
+    const ontologyLabels = () => listedOntologies(element).map((ontology) => ontology.data.label).filter(Boolean);
+
     switch (groupedByValue) {
       case 'ontology': {
-        const keys = element?.ontologies ? element?.ontologies.map((ontology) => ontology?.data.label).join(' - ') : '';
+        const keys = ontologyLabels().join(' - ');
         return groupKeyOrEmpty(keys);
       }
       case 'ontology_combined': {
-        const keys = element?.ontologies ? element?.ontologies.map((ontology) => ontology?.data.label) : '';
+        const keys = ontologyLabels();
         const sortedKeys = keys ? keys.sort().join(' - ') : '';
         return groupKeyOrEmpty(sortedKeys);
       }
