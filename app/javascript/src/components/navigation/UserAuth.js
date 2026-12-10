@@ -22,7 +22,9 @@ import { UserLabelModal } from 'src/components/UserLabels';
 import GroupElement from 'src/components/navigation/GroupElement';
 import { formatDate } from 'src/utilities/timezoneHelper';
 import AccountProfile from 'src/apps/userSettings/AccountProfile';
-import { AgentActivityRoot, AgentMenuBadge, AgentMenuItem } from '@complat/chemotion-mcp-ui';
+import {
+  AgentActivityRoot, AgentMenuBadge, AgentMenuItem, AgentNewsWidget
+} from '@complat/chemotion-mcp-ui';
 
 export default class UserAuth extends Component {
   static contextType = StoreContext;
@@ -683,6 +685,7 @@ export default class UserAuth extends Component {
         {this.renderDeviceMetadataModal()}
         {/* An element opened from the activity view must not stay behind the settings overlay. */}
         <AgentActivityRoot onNavigate={() => this.state.showSettings && this.handleSettingsHide()} />
+        <AgentNewsWidget />
       </>
     );
   }

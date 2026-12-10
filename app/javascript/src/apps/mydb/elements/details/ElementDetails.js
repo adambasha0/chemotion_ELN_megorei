@@ -2,6 +2,7 @@ import React, { Component } from 'react';
 import {
   Tabs, Tab, Button
 } from 'react-bootstrap';
+import { AgentChangeHint } from '@complat/chemotion-mcp-ui';
 import ComputeTaskContainer from 'src/apps/mydb/elements/details/computeTasks/ComputeTaskContainer';
 import DetailActions from 'src/stores/alt/actions/DetailActions';
 import ElementStore from 'src/stores/alt/stores/ElementStore';
@@ -276,6 +277,9 @@ export default class ElementDetails extends Component {
           unmountOnExit
           title={this.tabTitle(el)}
         >
+          {!Array.isArray(el) && !el.isNew && el.id != null && (
+            <AgentChangeHint type={el.type} id={el.id} element={el} unsaved={!!el.isPendingToSave} />
+          )}
           {this.content(el)}
         </Tab>
       ));
