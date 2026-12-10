@@ -544,7 +544,7 @@ export default class ResearchPlanDetailsFieldTable extends Component {
 
   renderEdit() {
     const { field, onExport } = this.props;
-    const { rows, columns } = field.value;
+    const { rows = [], columns = [] } = field.value || {};
     const {
       columnNameModal, schemaModal, measurementExportModal, isDisable, currentlyCollapsedInEditMode
     } = this.state;
@@ -711,7 +711,7 @@ export default class ResearchPlanDetailsFieldTable extends Component {
 
   renderStatic() {
     const { field } = this.props;
-    const { columns, rows } = field.value;
+    const { columns = [], rows = [] } = field.value || {};
     const { currentlyCollapsedInViewMode } = this.state;
     const staticColumns = cloneDeep(columns);
 
