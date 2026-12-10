@@ -7,9 +7,10 @@ import UserStore from 'src/stores/alt/stores/UserStore';
 import ElementActions from 'src/stores/alt/actions/ElementActions';
 import Segment from 'src/models/Segment';
 import { observer } from 'mobx-react';
+import { listedOntologies } from 'src/models/DeviceDescription';
 
 const OntologySegmentsList = ({ store, element, isSelection }) => {
-  const ontologies = element['ontologies'] || [];
+  const ontologies = listedOntologies(element);
   if (ontologies.length < 1) { return null; }
 
   let list = [];
@@ -93,9 +94,9 @@ const OntologySegmentsList = ({ store, element, isSelection }) => {
       const segmentKlass = segmentKlasses.find(
         (s) => s.element_klass && s.element_klass.name === element.type && segment['segment_klass_id'] == s.id
       );
-      existingSegment = element['segments'].find((s) => {
-        return segment['segment_klass_id'] === s.segment_klass_id;
-      });
+      // the form of a segment klass that was deleted is not shown
+      if (!segmentKlass) { return; }
+      existingSegment = element['segments'].find((s) => segment['segment_klass_id'] === s.segment_klass_id);
 
       const segmentElement = existingSegment ? existingSegment : Segment.buildEmpty(cloneDeep(segmentKlass));
 
