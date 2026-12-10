@@ -5,6 +5,7 @@ import UserActions from 'src/stores/alt/actions/UserActions';
 import NavNewSession from 'src/components/navigation/NavNewSession';
 import ChemotionLogo from 'src/components/common/ChemotionLogo';
 import SupportMenuButton from 'src/components/navigation/SupportMenuButton';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 import DocumentHelper from 'src/utilities/DocumentHelper';
 
 export default class Navigation extends React.Component {
@@ -56,7 +57,7 @@ export default class Navigation extends React.Component {
   userSession() {
     const { currentUser, omniauthProviders, extraRules } = this.state;
     return currentUser
-      ? <UserAuth userMenuDropdownToggleVariant="link" />
+      ? <ErrorBoundary><UserAuth userMenuDropdownToggleVariant="link" /></ErrorBoundary>
       : (
         <NavNewSession
           authenticityToken={this.token()}

@@ -12,6 +12,7 @@ import {
 } from 'react-bootstrap';
 import _ from 'lodash';
 import AppModal from 'src/components/common/AppModal';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 import UserActions from 'src/stores/alt/actions/UserActions';
 import UserStore from 'src/stores/alt/stores/UserStore';
@@ -673,14 +674,22 @@ export default class UserAuth extends Component {
           </Dropdown.Menu>
         </Dropdown>
 
-        {this.renderModal()}
-        {this.renderSettings()}
-        <UserLabelModal
-          showLabelModal={showLabelModal}
-          onHide={() => this.handleLabelClose()}
-        />
+        <ErrorBoundary onHide={() => this.handleClose()}>
+          {this.renderModal()}
+        </ErrorBoundary>
+        <ErrorBoundary onHide={this.handleSettingsHide}>
+          {this.renderSettings()}
+        </ErrorBoundary>
+        <ErrorBoundary onHide={() => this.handleLabelClose()}>
+          <UserLabelModal
+            showLabelModal={showLabelModal}
+            onHide={() => this.handleLabelClose()}
+          />
+        </ErrorBoundary>
         {showSubscription && this.renderSubscribeModal()}
-        {this.renderDeviceMetadataModal()}
+        <ErrorBoundary onHide={this.handleDeviceMetadataModalClose}>
+          {this.renderDeviceMetadataModal()}
+        </ErrorBoundary>
         {/* An element opened from the activity view must not stay behind the settings overlay. */}
         <AgentActivityRoot onNavigate={() => this.state.showSettings && this.handleSettingsHide()} />
       </>

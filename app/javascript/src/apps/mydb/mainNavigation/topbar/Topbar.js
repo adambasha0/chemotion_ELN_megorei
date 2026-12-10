@@ -8,6 +8,7 @@ import useWeighingTasksEnabled from 'src/components/sampleTaskInbox/useWeighingT
 import OpenCalendarButton from 'src/components/calendar/OpenCalendarButton';
 import NoticeButton from 'src/apps/mydb/mainNavigation/topbar/NoticeButton';
 import { AgentNewsWidget } from '@complat/chemotion-mcp-ui';
+import ErrorBoundary from 'src/components/common/ErrorBoundary';
 
 const Topbar = () => {
   const hasWeighingTasks = useWeighingTasksEnabled();
@@ -15,16 +16,16 @@ const Topbar = () => {
   return (
     <div className="d-flex justify-content-between pe-3 ps-2 topbar">
       <div className="d-flex align-items-center gap-2">
-        <InboxButton />
-        {hasWeighingTasks && <SampleTaskSidebarButton />}
-        <OpenCalendarButton />
-        <NoticeButton />
-        <AgentNewsWidget placement="topbar" />
+        <ErrorBoundary><InboxButton /></ErrorBoundary>
+        {hasWeighingTasks && <ErrorBoundary><SampleTaskSidebarButton /></ErrorBoundary>}
+        <ErrorBoundary><OpenCalendarButton /></ErrorBoundary>
+        <ErrorBoundary><NoticeButton /></ErrorBoundary>
+        <ErrorBoundary><AgentNewsWidget placement="topbar" /></ErrorBoundary>
       </div>
       <div className="d-flex align-items-center gap-2">
-        <ScanCodeButton />
-        <SupportMenuButton />
-        <UserAuth />
+        <ErrorBoundary><ScanCodeButton /></ErrorBoundary>
+        <ErrorBoundary><SupportMenuButton /></ErrorBoundary>
+        <ErrorBoundary><UserAuth /></ErrorBoundary>
       </div>
     </div>
   );
