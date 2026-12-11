@@ -59,13 +59,15 @@ const DetailSearch = () => {
     validationState: null
   }];
 
+  // A klass template is stored as the designer API, a klass upload or the hub sent it: it can have no layers,
+  // or a layer without fields.
   const addGenericFieldsByLayers = (layers, fields, segment) => {
-    Object.entries(layers)
+    Object.entries(layers || {})
       .sort((a, b) => a[1].position - b[1].position)
       .map((value) => {
-        let label = value[1].label || '';
-        let values = value[1].fields.filter((f) => { return validFieldTypes.includes(f.type) });
-        let mappedValues = [];
+        const label = value[1].label || '';
+        const values = (value[1].fields || []).filter((f) => validFieldTypes.includes(f.type));
+        const mappedValues = [];
         if (values.length >= 1) {
           values.map((v) => {
             if (segment.id != undefined && v.table == undefined) {
@@ -82,12 +84,12 @@ const DetailSearch = () => {
   }
 
   const addGenericDatasetFieldsByLayers = (layers, fields, dataset) => {
-    Object.entries(layers)
+    Object.entries(layers || {})
       .sort((a, b) => a[1].position - b[1].position)
       .map((value) => {
-        let label = value[1].label || '';
-        let values = value[1].fields.filter((f) => { return validFieldTypes.includes(f.type) });
-        let mappedValues = [];
+        const label = value[1].label || '';
+        const values = (value[1].fields || []).filter((f) => validFieldTypes.includes(f.type));
+        const mappedValues = [];
         if (values.length >= 1) {
           values.map((v) => {
             if (v.key == undefined) {
