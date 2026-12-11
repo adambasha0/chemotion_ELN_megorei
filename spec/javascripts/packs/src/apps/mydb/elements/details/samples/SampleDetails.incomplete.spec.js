@@ -9,18 +9,21 @@ import SampleDetails from 'src/apps/mydb/elements/details/samples/SampleDetails'
 import CommentActions from 'src/stores/alt/actions/CommentActions';
 import Sample from 'src/models/Sample';
 import { rootStore } from 'src/stores/mobx/RootStore';
+import UserStore from 'src/stores/alt/stores/UserStore';
 
 // POST /api/v1/samples with neither molfile nor molecule_id (and decoupled false) saves molecule_id NULL.
 describe('SampleDetails with incomplete records', () => {
   let stub;
+  let savedUser;
   beforeEach(() => {
+    savedUser = UserStore.state.currentUser;
     stub = sinon.stub(CommentActions, 'fetchComments').returns(Promise.resolve());
     unprotect(rootStore);
-    rootStore.userStore.currentUser = { id: 1, name: 'Test User' };
+    UserStore.state.currentUser = { id: 1, name: 'Test User' };
   });
   afterEach(() => {
     stub.restore();
-    rootStore.userStore.currentUser = null;
+    UserStore.state.currentUser = savedUser;
     protect(rootStore);
   });
 

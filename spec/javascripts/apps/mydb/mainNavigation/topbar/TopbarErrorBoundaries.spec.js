@@ -5,9 +5,11 @@ import sinon from 'sinon';
 import { configure, mount } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 import { act } from 'react-dom/test-utils';
-import { applySnapshot, getSnapshot } from 'mobx-state-tree';
 
-import { rootStore } from 'src/stores/mobx/RootStore';
+// RootStore before the components, see ElementCollectionLabels.spec.js.
+import 'src/stores/mobx/RootStore';
+import UserStore from 'src/stores/alt/stores/UserStore';
+import UserActions from 'src/stores/alt/actions/UserActions';
 import UsersFetcher from 'src/fetchers/UsersFetcher';
 import MessagesFetcher from 'src/fetchers/MessagesFetcher';
 import Topbar from 'src/apps/mydb/mainNavigation/topbar/Topbar';
@@ -19,11 +21,15 @@ import * as NoticeButton from 'src/apps/mydb/mainNavigation/topbar/NoticeButton'
 import * as ScanCodeButton from 'src/components/navigation/ScanCodeButton';
 import * as SupportMenuButton from 'src/components/navigation/SupportMenuButton';
 import * as UserAuthModule from 'src/components/navigation/UserAuth';
-import * as AccountProfile from 'src/components/userSettings/AccountProfile';
+import * as AccountProfile from 'src/apps/userSettings/AccountProfile';
 import * as UserLabels from 'src/components/UserLabels';
 import * as useWeighingTasksEnabled from 'src/components/sampleTaskInbox/useWeighingTasksEnabled';
 
 configure({ adapter: new Adapter() });
+
+// the package's CommonJS exports themselves (an `import * as` copy would not reach the components)
+// eslint-disable-next-line import/no-commonjs, global-require
+const McpUi = require('@complat/chemotion-mcp-ui');
 
 // The top bar and the dialogs of the user menu sit outside the element panels; one that cannot
 // render stored data (a notification, the user's profile or affiliations) must leave the rest usable.
@@ -40,14 +46,25 @@ describe('error boundaries around the top bar and the user menu', () => {
   let wrapper;
   const stub = (module, value, key = 'default') => stubs.push(sinon.stub(module, key).value(value));
 
-  let userSnapshot;
+  // On this branch the user menu and the other apps' navigation take the current user from the alt UserStore
+  // when it changes; the tests hand it to them after mounting. The agent UI items are not under test here.
+  const currentUser = { id: 1, name: 'T User', initials: 'TU', type: 'Person' };
+  const signIn = (w, Component) => {
+    w.find(Component).forEach((n) => { if (n.instance()) n.instance().setState({ currentUser }); });
+    w.update();
+  };
+  let savedUser;
   beforeEach(() => {
-    userSnapshot = getSnapshot(rootStore.userStore);
-    stubs = [sinon.stub(console, 'error')];
-    applySnapshot(rootStore.userStore, {
-      ...getSnapshot(rootStore.userStore),
-      currentUser: { id: 1, name: 'T User', initials: 'TU', type: 'Person' },
-    });
+    savedUser = UserStore.state.currentUser;
+    UserStore.state.currentUser = currentUser;
+    stubs = [
+      sinon.stub(console, 'error'),
+      sinon.stub(UserActions, 'fetchCurrentUser'),
+      sinon.stub(McpUi, 'AgentNewsWidget').value(named('agent-news')),
+      sinon.stub(McpUi, 'AgentMenuBadge').value(() => null),
+      sinon.stub(McpUi, 'AgentMenuItem').value(() => null),
+      sinon.stub(McpUi, 'AgentActivityRoot').value(() => null),
+    ];
     // Closing the settings reloads the current user; keep the one set above.
     stubs.push(sinon.stub(UsersFetcher, 'fetchCurrentUser').resolves({ error: 'offline' }));
   });
@@ -55,7 +72,7 @@ describe('error boundaries around the top bar and the user menu', () => {
     if (wrapper) wrapper.unmount();
     wrapper = null;
     stubs.forEach((s) => s.restore());
-    applySnapshot(rootStore.userStore, userSnapshot);
+    UserStore.state.currentUser = savedUser;
   });
 
   it('shows a compact fallback in place of one top bar item and keeps the others', () => {
@@ -80,6 +97,7 @@ describe('error boundaries around the top bar and the user menu', () => {
     stub(UserAuthModule, Broken);
     stub(SupportMenuButton, named('support'));
     wrapper = mount(<BaseNavigation />);
+    signIn(wrapper, BaseNavigation);
 
     expect(wrapper.text()).toContain('This panel could not be displayed.');
     expect(wrapper.find('.item-support').exists()).toBe(true);
@@ -88,6 +106,7 @@ describe('error boundaries around the top bar and the user menu', () => {
   it('shows settings that throw as an error dialog and keeps the user menu', () => {
     stub(AccountProfile, Broken);
     wrapper = mount(<UserAuth />);
+    signIn(wrapper, UserAuth);
 
     act(() => { window.dispatchEvent(new Event('chemotion:open-settings')); });
     wrapper.update();
@@ -104,6 +123,7 @@ describe('error boundaries around the top bar and the user menu', () => {
   it('shows the labels dialog that throws as an error dialog and keeps the user menu', () => {
     stub(UserLabels, Broken, 'UserLabelModal');
     wrapper = mount(<UserAuth />);
+    signIn(wrapper, UserAuth);
 
     wrapper.find('.dropdown-toggle').hostNodes().simulate('click');
     wrapper.find('.dropdown-item').hostNodes().filterWhere((n) => n.text() === 'My Labels').simulate('click');
@@ -122,7 +142,9 @@ describe('error boundaries around the top bar and the user menu', () => {
         [InboxButton, 'inbox'], [OpenCalendarButton, 'calendar'], [NoticeButton, 'notices'],
         [ScanCodeButton, 'scan'], [SupportMenuButton, 'support'], [UserAuthModule, 'user'],
       ].forEach(([module, name]) => { if (!items.includes(name)) stub(module, named(name)); });
-      return mount(<Topbar />);
+      const w = mount(<Topbar />);
+      if (items.includes('user')) signIn(w, UserAuth);
+      return w;
     };
 
     beforeEach(() => {
@@ -151,7 +173,7 @@ describe('error boundaries around the top bar and the user menu', () => {
     });
 
     it('shows device metadata that cannot be displayed as an error dialog and keeps the user menu', async () => {
-      stubs.push(sinon.stub(UsersFetcher, 'fetchCurrentGroups').resolves({ currentGroups: [] }));
+      stubs.push(sinon.stub(UsersFetcher, 'fetchCurrentGroup').resolves({ currentGroups: [] }));
       stubs.push(sinon.stub(UsersFetcher, 'fetchCurrentDevices').resolves({
         currentDevices: [{ id: 3, name: 'Device', name_abbreviation: 'DV' }],
       }));

@@ -5,7 +5,6 @@ import sinon from 'sinon';
 import { configure, mount } from 'enzyme';
 import { act } from 'react-dom/test-utils';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
-import { applySnapshot, getSnapshot } from 'mobx-state-tree';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 
@@ -19,6 +18,9 @@ import * as Notifications from 'src/components/Notifications';
 import * as WorkshopGuideDrawer from 'src/components/workshopGuide/WorkshopGuideDrawer';
 import * as LoadingModal from 'src/components/common/LoadingModal';
 import * as ProgressModal from 'src/components/common/ProgressModal';
+import * as Sidebar from 'src/apps/mydb/mainNavigation/sidebar/Sidebar';
+import * as Topbar from 'src/apps/mydb/mainNavigation/topbar/Topbar';
+import * as Elements from 'src/apps/mydb/elements/Elements';
 
 configure({ adapter: new Adapter() });
 
@@ -47,23 +49,22 @@ describe('error boundaries around the app-level dialogs', () => {
   let stubs;
   let wrapper;
 
-  let userSnapshot;
   beforeEach(() => {
-    userSnapshot = getSnapshot(rootStore.userStore);
     stubs = [
       sinon.stub(console, 'error'),
       sinon.stub(global, 'fetch').callsFake(() => new Promise(() => {})),
       sinon.stub(LoadingModal, 'default').value(named('loading')),
       sinon.stub(ProgressModal, 'default').value(named('progress')),
+      // this branch's App always renders its sidebar, top bar and element panels: they are not under test here
+      sinon.stub(Sidebar, 'default').value(named('sidebar')),
+      sinon.stub(Topbar, 'default').value(named('topbar')),
+      sinon.stub(Elements, 'default').value(named('elements')),
     ];
-    // Without a current user the app renders only its dialogs.
-    applySnapshot(rootStore.userStore, { ...getSnapshot(rootStore.userStore), currentUser: null });
   });
   afterEach(() => {
     if (wrapper) wrapper.unmount();
     wrapper = null;
     stubs.forEach((s) => s.restore());
-    applySnapshot(rootStore.userStore, userSnapshot);
     rootStore.sampleTasks.hideSampleTaskInbox();
     rootStore.calendar.closeCalendar();
   });

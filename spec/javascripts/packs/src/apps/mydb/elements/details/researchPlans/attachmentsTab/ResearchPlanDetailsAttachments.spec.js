@@ -1,4 +1,4 @@
-/* global describe, it */
+/* global describe, it, before, after */
 
 import React from 'react';
 import expect from 'expect';
@@ -11,12 +11,18 @@ import ResearchPlanFactory from 'factories/ResearchPlanFactory';
 // eslint-disable-next-line no-unused-vars
 
 import EditorFetcher from 'src/fetchers/EditorFetcher';
+import UserStore from 'src/stores/alt/stores/UserStore';
 import ResearchPlanDetailsAttachments from
   'src/apps/mydb/elements/details/researchPlans/attachmentsTab/ResearchPlanDetailsAttachments';
 
 configure({ adapter: new Adapter() });
 
 describe('ResearchPlanDetailsAttachments', () => {
+  // the attachments tab reads the current user of the alt UserStore; other specs leave it in any state
+  let savedUser;
+  before(() => { savedUser = UserStore.state.currentUser; UserStore.state.currentUser = null; });
+  after(() => { UserStore.state.currentUser = savedUser; });
+
   describe('.createAttachmentPreviews()', () => {
     describe('.when preview was changed', () => {
       it('new preview is rendered', async () => {

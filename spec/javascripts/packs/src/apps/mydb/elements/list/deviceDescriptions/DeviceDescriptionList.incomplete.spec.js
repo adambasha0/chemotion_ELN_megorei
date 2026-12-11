@@ -10,18 +10,21 @@ import { HTML5Backend } from 'react-dnd-html5-backend';
 import { StoreContext, rootStore } from 'src/stores/mobx/RootStore';
 import DeviceDescriptionList from 'src/apps/mydb/elements/list/deviceDescriptions/DeviceDescriptionList';
 import DeviceDescription from 'src/models/DeviceDescription';
+import UserStore from 'src/stores/alt/stores/UserStore';
 
 configure({ adapter: new Adapter() });
 
 // POST /api/v1/device_descriptions takes every descriptive field as optional, so a device description made through
 // the API (or by an agent) has them NULL; ontologies are stored as sent, and their data is optional.
 describe('device description list with incomplete records', () => {
+  let savedUser;
   beforeEach(() => {
+    savedUser = UserStore.state.currentUser;
     unprotect(rootStore);
-    rootStore.userStore.currentUser = { id: 1, name: 'Test User', matrix: 0 };
+    UserStore.state.currentUser = { id: 1, name: 'Test User', matrix: 0 };
   });
   afterEach(() => {
-    rootStore.userStore.currentUser = null;
+    UserStore.state.currentUser = savedUser;
     protect(rootStore);
   });
 

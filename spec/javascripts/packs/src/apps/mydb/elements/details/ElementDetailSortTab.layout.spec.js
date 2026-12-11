@@ -7,6 +7,7 @@ import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 
 import ElementDetailSortTab from 'src/apps/mydb/elements/details/ElementDetailSortTab';
 import UIStore from 'src/stores/alt/stores/UIStore';
+import UserStore from 'src/stores/alt/stores/UserStore';
 import { StoreContext } from 'src/stores/mobx/RootStore';
 
 configure({ adapter: new Adapter() });
@@ -19,9 +20,12 @@ describe('ElementDetailSortTab with a tab layout that is not an object', () => {
 
   const tabsOf = ({ type = 'sample', tabsSegment = {}, profileLayout }) => {
     sinon.stub(UIStore, 'getState').returns({ currentCollection: { id: 3, label: 'C', tabs_segment: tabsSegment } });
+    // the profile comes from the alt UserStore on this branch
+    sinon.stub(UserStore, 'getState').returns({ profile: { data: { [`layout_detail_${type}`]: profileLayout } } });
+    sinon.stub(UserStore, 'listen');
+    sinon.stub(UserStore, 'unlisten');
     const stores = {
       collections: { own_collection_tree: { id: 0, children: [] }, shared_with_me_collection_tree: { id: -1, children: [] }, isOwnCollection: () => true },
-      userStore: { profile: { data: { [`layout_detail_${type}`]: profileLayout } } },
     };
     const onTabPositionChanged = sinon.spy();
     mount(

@@ -8,6 +8,7 @@ import { applySnapshot, getSnapshot } from 'mobx-state-tree';
 
 import { rootStore, StoreContext } from 'src/stores/mobx/RootStore';
 import UIStore from 'src/stores/alt/stores/UIStore';
+import UserStore from 'src/stores/alt/stores/UserStore';
 import DetailSearch from 'src/components/searchModal/forms/DetailSearch';
 
 configure({ adapter: new Adapter() });
@@ -16,7 +17,7 @@ configure({ adapter: new Adapter() });
 // LabIMotion hub sent it: it can have no layers, or a layer without fields. The detail search builds its
 // field lists from the templates of the dataset klasses and of the generic element searched for.
 describe('DetailSearch with klass templates without layers or fields', () => {
-  let userSnapshot;
+  let userStub;
   let searchSnapshot;
   let uiStub;
   let wrapper;
@@ -28,8 +29,10 @@ describe('DetailSearch with klass templates without layers or fields', () => {
 
   // as TextSearch selects it: a generic element is searched in the table elements
   const render = ({ table, elementTable = table, dsKlasses = [], genericEls = [] }) => {
-    applySnapshot(rootStore.userStore, {
-      ...getSnapshot(rootStore.userStore),
+    // the user data comes from the alt UserStore on this branch
+    if (userStub) userStub.restore();
+    userStub = sinon.stub(UserStore, 'getState').returns({
+      ...UserStore.getState(),
       profile: { data: { [`layout_detail_${table.slice(0, -1)}`]: { properties: 1, analyses: 2 } } },
       dsKlasses,
       genericEls,
@@ -45,7 +48,6 @@ describe('DetailSearch with klass templates without layers or fields', () => {
   };
 
   beforeEach(() => {
-    userSnapshot = getSnapshot(rootStore.userStore);
     searchSnapshot = getSnapshot(rootStore.searchStore);
     uiStub = sinon.stub(UIStore, 'getState').returns({ ...UIStore.getState(), currentCollection: null });
   });
@@ -53,7 +55,8 @@ describe('DetailSearch with klass templates without layers or fields', () => {
     if (wrapper) wrapper.unmount();
     wrapper = null;
     uiStub.restore();
-    applySnapshot(rootStore.userStore, userSnapshot);
+    if (userStub) userStub.restore();
+    userStub = null;
     applySnapshot(rootStore.searchStore, searchSnapshot);
   });
 

@@ -1,24 +1,32 @@
 import React from 'react';
 import expect from 'expect';
-import { describe, it } from 'mocha';
+import { describe, it, afterEach } from 'mocha';
+import sinon from 'sinon';
 import Enzyme, { mount } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
 // RootStore before the component, see ElementCollectionLabels.spec.js.
 import { StoreContext } from 'src/stores/mobx/RootStore';
 import ComputedPropsGraphContainer from 'src/components/computedProps/ComputedPropsGraphContainer';
+import UserStore from 'src/stores/alt/stores/UserStore';
 
 Enzyme.configure({ adapter: new Adapter() });
 
 const graphData = [{ name: 'S1', svgPath: '', props: { lumo: -1, mean_abs_potential: 20 } }];
 
-const mountGraph = (computedProps) => mount(
-  <StoreContext.Provider value={{ userStore: { profile: { data: { computed_props: computedProps } } } }}>
-    <ComputedPropsGraphContainer show graphData={graphData} />
-  </StoreContext.Provider>
-);
+// the profile comes from the alt UserStore on this branch
+const mountGraph = (computedProps) => {
+  sinon.stub(UserStore, 'getState').returns({ profile: { data: { computed_props: computedProps } } });
+  return mount(
+    <StoreContext.Provider value={{}}>
+      <ComputedPropsGraphContainer show graphData={graphData} />
+    </StoreContext.Provider>
+  );
+};
 
 // PUT /profiles takes computed_props.graph_templates as a list of any hashes.
 describe('ComputedPropsGraphContainer with graph templates of other shapes', () => {
+  afterEach(() => sinon.restore());
+
   [
     { graph_templates: [{ name: 'T', referencePoints: {} }] },
     { graph_templates: [{ name: 'T', referencePoints: 'x' }] },

@@ -4,12 +4,10 @@ import expect from 'expect';
 import sinon from 'sinon';
 import { configure, mount } from 'enzyme';
 import Adapter from '@wojtekmaj/enzyme-adapter-react-17';
-import { applySnapshot, getSnapshot } from 'mobx-state-tree';
 import { DndProvider } from 'react-dnd';
 import { HTML5Backend } from 'react-dnd-html5-backend';
 import * as GenericUi from 'chem-generic-ui';
 
-import { rootStore } from 'src/stores/mobx/RootStore';
 import AdminHome from 'src/apps/admin/AdminHome';
 import Home from 'src/apps/home/Home';
 import GenericElementsAdmin from 'src/apps/generic/GenericElementsAdmin';
@@ -35,33 +33,28 @@ describe('error boundaries in the other entry apps', () => {
   const stub = (module, value, key = 'default') => stubs.push(sinon.stub(module, key).value(value));
 
   let matchMedia;
-  let userSnapshot;
+  const currentUser = {
+    id: 1,
+    name: 'T User',
+    initials: 'TU',
+    type: 'Person',
+    generic_admin: { elements: true, segments: true, datasets: true },
+  };
   beforeEach(() => {
-    userSnapshot = getSnapshot(rootStore.userStore);
-    stubs = [sinon.stub(console, 'error')];
+    // on this branch the designers load the current user themselves; their requests stay pending here
+    stubs = [sinon.stub(console, 'error'), sinon.stub(global, 'fetch').callsFake(() => new Promise(() => {}))];
     // the designers' grid asks for matchMedia, which jsdom does not provide
     ({ matchMedia } = global);
     global.matchMedia = global.matchMedia || (() => ({
       matches: false, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {},
     }));
     stub(BaseNavigation, named('navigation'));
-    applySnapshot(rootStore.userStore, {
-      ...getSnapshot(rootStore.userStore),
-      currentUser: {
-        id: 1,
-        name: 'T User',
-        initials: 'TU',
-        type: 'Person',
-        generic_admin: { elements: true, segments: true, datasets: true },
-      },
-    });
   });
   afterEach(() => {
     if (wrapper) wrapper.unmount();
     wrapper = null;
     stubs.forEach((s) => s.restore());
     global.matchMedia = matchMedia;
-    applySnapshot(rootStore.userStore, userSnapshot);
   });
 
   it('shows the fallback in place of an admin page, keeps the page list and renders the next page', () => {
@@ -94,6 +87,8 @@ describe('error boundaries in the other entry apps', () => {
       stub(GenericUi, Broken, 'Designer');
       stub(GenericUtils, named('menu'), 'GenericMenu');
       wrapper = mount(<DndProvider backend={HTML5Backend}><Designer /></DndProvider>);
+      wrapper.find(Designer).instance().setState({ currentUser });
+      wrapper.update();
 
       expect(wrapper.text()).toContain('This panel could not be displayed.');
       expect(wrapper.find('.item-menu').exists()).toBe(true);
