@@ -674,8 +674,9 @@ export default class UserAuth extends Component {
           </Dropdown.Menu>
         </Dropdown>
 
+        {/* the dialogs below are built from stored data in this render: as functions, inside their boundaries */}
         <ErrorBoundary show={this.state.showModal} onHide={() => this.handleClose()}>
-          {this.renderModal()}
+          {() => this.renderModal()}
         </ErrorBoundary>
         <ErrorBoundary onHide={this.handleSettingsHide}>
           {this.renderSettings()}
@@ -688,7 +689,7 @@ export default class UserAuth extends Component {
         </ErrorBoundary>
         {showSubscription && this.renderSubscribeModal()}
         <ErrorBoundary show={this.state.showDeviceMetadataModal} onHide={this.handleDeviceMetadataModalClose}>
-          {this.renderDeviceMetadataModal()}
+          {() => this.renderDeviceMetadataModal()}
         </ErrorBoundary>
         {/* An element opened from the activity view must not stay behind the settings overlay. */}
         <AgentActivityRoot onNavigate={() => this.state.showSettings && this.handleSettingsHide()} />
