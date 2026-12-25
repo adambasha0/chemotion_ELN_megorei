@@ -62,6 +62,10 @@ RSpec.describe Reactable, type: :module do
 
         expect(reactable.convert_temperature_to_kelvin(temperature)).to be_nil
       end
+
+      it 'returns nil for a temperature unit it does not know' do
+        expect(reactable.convert_temperature_to_kelvin({ 'value' => 20, 'unit' => 'C' })).to be_nil
+      end
     end
 
     describe '#reaction_vessel_volume' do
@@ -310,14 +314,50 @@ RSpec.describe Reactable, type: :module do
       end
     end
 
+    describe '#update_equivalent' do
+      let(:feedstock) do
+        create(:sample, target_amount_value: 0.5, target_amount_unit: 'l', molarity_value: 0, purity: 1)
+      end
+      let(:catalyst) { create(:sample, target_amount_value: 0.002, target_amount_unit: 'mol') }
+      let(:feedstock_moles) { 0.5 / (0.0821 * 294) }
+
+      before do
+        create(:reactions_starting_material_sample, reaction: reaction, sample: feedstock, reference: true,
+                                                    gas_type: 'feedstock')
+      end
+
+      it 'relates a material to a feedstock given as a volume' do
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: catalyst, gas_type: 'catalyst')
+        link.update_equivalent
+
+        expect(link.equivalent).to be_within(1e-9).of(0.002 / feedstock_moles)
+      end
+
+      it 'gives a gas product the yield the scheme shows' do
+        product_sample.update!(gas_type: 'gas', equivalent: 0)
+        product_sample.update_equivalent
+        gas_moles = 100_000 * 0.5 / (0.0821 * 274.15 * 1_000_000)
+
+        expect(product_sample.equivalent).to be_within(1e-9).of(gas_moles / feedstock_moles)
+      end
+
+      it 'leaves the yield of a gas product without values as it is' do
+        product_sample.update!(gas_type: 'gas', equivalent: 0.3, gas_phase_data: nil)
+
+        expect { product_sample.update_equivalent }.not_to(change { product_sample.reload.equivalent })
+      end
+    end
+
     describe '#update_equivalent against a mixture' do
       it 'keeps the equivalent the scheme saved' do
         mixture = create(:sample, sample_type: Sample::SAMPLE_TYPE_MIXTURE, decoupled: true)
         create(:reactions_starting_material_sample, reaction: reaction, sample: mixture, reference: true)
-        link = create(:reactions_reactant_sample, reaction: reaction, sample: sample_with_target_amount, equivalent: 1.5)
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: sample_with_target_amount,
+                                                  equivalent: 1.5)
         link.update_equivalent
 
         expect(link.reload.equivalent).to eq(1.5)
       end
+    end
   end
 end
