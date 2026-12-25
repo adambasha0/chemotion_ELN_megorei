@@ -5,7 +5,8 @@ import { evaluateMs } from 'src/apps/mydb/elements/details/samples/qcTab/utils/m
 import { formatQV } from 'src/apps/mydb/elements/details/samples/qcTab/components/helper/nmr';
 
 // ContainerEntity leaves content out of an analysis without stored content, the API stores a root container as sent
-// (it can lack the analyses container), and a sample without molecule has no exact molecular weight.
+// (it can lack the analyses container), and a sample without molecule has no exact molecular weight. A spectrum saved
+// with its earlier prediction kept, but without one, has an empty prediction.
 describe('QC tab with incomplete records', () => {
   const infer = { result: { files: [] } };
 
@@ -19,6 +20,22 @@ describe('QC tab with incomplete records', () => {
       container: { children: [{ children: [{ extended_metadata: { kind: 'MS (MS)' }, children: [] }] }] },
     };
     expect(() => prismQcs(sample, infer)).not.toThrow();
+  });
+
+  it('takes a spectrum saved without a prediction as one without', () => {
+    const sample = {
+      container: {
+        children: [{
+          children: [{
+            extended_metadata: { kind: '1H NMR' },
+            children: [{ attachments: [{ id: 7, aasm_state: 'json' }, { id: 8, aasm_state: 'edited' }] }],
+          }],
+        }],
+      },
+    };
+    const saved = { result: { files: [{ id: 7, predictions: {} }] } };
+    expect(prismQcs(sample, saved).hnmrQc)
+      .toMatchObject({ exist: true, hasInfer: false, hasValidFiles: true, pred: false });
   });
 
   it('checks the mass of a sample without exact molecular weight', () => {
