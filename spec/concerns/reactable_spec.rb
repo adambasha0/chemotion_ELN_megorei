@@ -309,5 +309,15 @@ RSpec.describe Reactable, type: :module do
         expect { reactable.update_gas_material(10) }.not_to raise_error
       end
     end
+
+    describe '#update_equivalent against a mixture' do
+      it 'keeps the equivalent the scheme saved' do
+        mixture = create(:sample, sample_type: Sample::SAMPLE_TYPE_MIXTURE, decoupled: true)
+        create(:reactions_starting_material_sample, reaction: reaction, sample: mixture, reference: true)
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: sample_with_target_amount, equivalent: 1.5)
+        link.update_equivalent
+
+        expect(link.reload.equivalent).to eq(1.5)
+      end
   end
 end

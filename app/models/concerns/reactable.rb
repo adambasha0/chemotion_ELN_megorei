@@ -42,8 +42,9 @@ module Reactable
     end
 
     ref_record = ReactionsSample.find_by(reaction_id: reaction_id, reference: true)
+    # the moles of a mixture are worked out in the scheme (Sample.js#calculateMixtureAmountMol): keep what it saved
     return if ref_record.nil? ||
-              sample&.sample_type == Sample::SAMPLE_TYPE_MIXTURE
+              [sample, ref_record.sample].any? { |material| material&.sample_type == Sample::SAMPLE_TYPE_MIXTURE }
 
     ## use real amount unless target amount is defined and real amount is not
     real_amount_condition = sample.real_amount_value && sample.real_amount_value != 0
