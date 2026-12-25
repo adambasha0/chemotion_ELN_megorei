@@ -667,7 +667,8 @@ class Sample < ApplicationRecord
   # Supports units: 'l', 'mol', 'g'
   # - 'l': if `has_molarity` uses molarity, otherwise uses density and molecular weight
   # - 'mol': returns amount_value
-  # - 'g': converts mass to moles using molecular weight and purity
+  # - 'g': converts mass to moles using molecular weight (of a decoupled sample its own) and purity, of a polymer
+  #        using its loading
   def convert_amount_to_mol(amount_value, unit)
     amount = coerce_amount(amount_value)
     return nil if amount.nil?
@@ -916,7 +917,7 @@ class Sample < ApplicationRecord
 
     return nil unless density_and_mw_valid?
 
-    amount * density.to_f * 1000 * purity.to_f / molecule.molecular_weight.to_f
+    amount * density.to_f * 1000 * purity.to_f / own_molecular_weight.to_f
   end
 
   def convert_liters_using_molarity(amount)
@@ -930,13 +931,19 @@ class Sample < ApplicationRecord
   end
 
   def convert_grams_to_moles(amount)
+    return loading * amount / 1000.0 if contains_residues && loading.positive? # loading is always in mmol/g
     return nil unless valid_molecular_weight?
 
-    (amount * purity.to_f) / molecule.molecular_weight.to_f
+    (amount * purity.to_f) / own_molecular_weight.to_f
   end
 
   def valid_molecular_weight?
-    molecule&.molecular_weight.present? && molecule.molecular_weight.to_f.positive?
+    own_molecular_weight.to_f.positive?
+  end
+
+  # cf. get molecule_molecular_weight in Sample.js
+  def own_molecular_weight
+    (molecular_mass if decoupled?) || molecule&.molecular_weight
   end
 end
 # rubocop:enable Metrics/ClassLength

@@ -282,7 +282,7 @@ function normalizeSbmmForVariations(material) {
 
 function getMolFromGram(gram, material) {
   if (material.aux.loading) {
-    return (material.aux.loading * gram) / 1e4;
+    return (material.aux.loading * gram) / 1000; // loading is in mmol/g
   }
 
   if (material.aux.molarity) {
@@ -296,7 +296,7 @@ function getMolFromGram(gram, material) {
 
 function getGramFromMol(mol, material) {
   if (material.aux.loading) {
-    return (mol / material.aux.loading) * 1e4;
+    return (mol / material.aux.loading) * 1000;
   }
   const { molecularWeight } = material.aux;
   const purity = material.aux.purity || 1.0;

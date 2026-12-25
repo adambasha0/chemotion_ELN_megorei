@@ -42,8 +42,9 @@ module Reactable
     end
 
     ref_record = ReactionsSample.find_by(reaction_id: reaction_id, reference: true)
+    # the moles of a mixture are worked out in the scheme (Sample.js#calculateMixtureAmountMol): keep what it saved
     return if ref_record.nil? ||
-              sample&.sample_type == Sample::SAMPLE_TYPE_MIXTURE
+              [sample, ref_record.sample].any? { |material| material&.sample_type == Sample::SAMPLE_TYPE_MIXTURE }
 
     ## use real amount unless target amount is defined and real amount is not
     real_amount_condition = sample.real_amount_value && sample.real_amount_value != 0
@@ -74,26 +75,22 @@ module Reactable
       else
         amount = sample.amount_mmol(:real) if is_a? ReactionsProductSample
         ref_amount =  if condition
-                        ref_record.sample.amount_mmol(:target) *
+                        ref_record.sample.amount_mmol(:target, ref_record.gas_type) *
                           (self[:coefficient] || 1.0) / (ref_record[:coefficient] || 1.0)
                       else
-                        ref_record.sample.amount_mmol(:real) *
+                        ref_record.sample.amount_mmol(:real, ref_record.gas_type) *
                           (self[:coefficient] || 1.0) / (ref_record[:coefficient] || 1.0)
                       end
       end
     else
       amount = target_amount_condition && !real_amount_condition ? sample.amount_mmol('target', gas_type) : sample.amount_mmol(:real, gas_type)
-      ref_amount = condition ? ref_record.sample.amount_mmol : ref_record.sample.amount_mmol(:real)
+      ref_amount = ref_record.sample.amount_mmol(condition ? :target : :real, ref_record.gas_type)
     end
     if gas_type == 'gas'
-      return nil if gas_phase_data.nil? || gas_phase_data['ppm'].nil? || gas_phase_data['temperature'].nil?
+      gas_yield = calculate_yield_for_gas_product
+      return nil if gas_yield.nil?
 
-      temperature_in_kelvin = convert_temperature_to_kelvin(gas_phase_data['temperature'])
-      update!(equivalent: calculate_equivalent_for_gas_material(
-        sample.purity || 1,
-        temperature_in_kelvin,
-        gas_phase_data['ppm'],
-      ))
+      update!(equivalent: gas_yield)
     else
       # compute equivalent safely (avoid calling `zero?` on nil)
       equivalent_value = if ref_amount.nil? || amount.nil? || ref_amount.to_f.zero?
@@ -127,7 +124,7 @@ module Reactable
       temperature_value + 273.15
     when TEMPERATURE_UNITS[:KELVIN]
       temperature_value
-    end.abs
+    end&.abs
   end
 
   def reaction_vessel_volume(reaction_vessel)
@@ -137,7 +134,7 @@ module Reactable
     when 'ml'
       reaction_vessel['amount'].to_f / 1000.0
     when 'l'
-      reaction_vessel['amount'].to_i
+      reaction_vessel['amount'].to_f
     end
   end
 
@@ -246,6 +243,7 @@ module Reactable
   def update_gas_material(catalyst_mol_value)
     find_reaction_sample_by_id.each do |material|
       gas_phase_data = material.gas_phase_data
+      next if gas_phase_data.nil?
 
       reaction_vessel = find_reaction_vessel
       vessel_volume = reaction_vessel_volume(reaction_vessel)
@@ -262,7 +260,24 @@ module Reactable
     end
   end
 
+  # Yield of a gas product: its moles over those of the feedstock filling the same vessel, at most 1
+  # (cf. calculateEquivalentForGasProduct in ReactionDetailsScheme.js); nil when a value is missing
+  def calculate_yield_for_gas_product
+    ppm, temperature = gas_phase_data.to_h.values_at('part_per_million', 'temperature')
+    feedstock = ReactionsSample.find_by(reaction_id: reaction_id, gas_type: 'feedstock')&.sample
+    return if feedstock.nil? || ppm.blank? || !temperature.is_a?(Hash) || temperature['value'].blank?
+
+    kelvin = convert_temperature_to_kelvin(temperature).to_f
+    return unless kelvin.positive?
+
+    [calculate_equivalent_for_gas_material(feedstock_purity(feedstock), kelvin, ppm.to_f), 1.0].min
+  end
+
+  def feedstock_purity(feedstock)
+    feedstock.purity.to_f.positive? ? feedstock.purity : 1.0
+  end
+
   def calculate_equivalent_for_gas_material(purity, temperature_in_kelvin, ppm)
-    ppm * DEFAULT_TEMPERATURE_IN_KELVIN / purity * PARTS_PER_MILLION_FACTOR * temperature_in_kelvin
+    (ppm * DEFAULT_TEMPERATURE_IN_KELVIN) / (purity * PARTS_PER_MILLION_FACTOR * temperature_in_kelvin)
   end
 end

@@ -5,7 +5,7 @@ import {
   updateColumnDefinitionsMaterialsOnAuxChange, updateVariationsOnAuxChange,
   updateVariationsRowOnConcentrationMaterialChange,
   cellIsEditable, getReactionMaterialsHashes, computeCombinedReactionVolume,
-  getReactionMaterialsIDsToLabels, resolveReactionVolumeFromContext
+  getReactionMaterialsIDsToLabels, resolveReactionVolumeFromContext, getMolFromGram, getGramFromMol
 } from 'src/apps/mydb/elements/details/reactions/variationsTab/ReactionVariationsMaterials';
 import {
   EquivalentParser
@@ -158,6 +158,11 @@ describe('ReactionVariationsMaterials', () => {
     expect(updatedRow).toEqual(before);
   });
 
+  it('converts a polymer by its loading in mmol/g', () => {
+    const polymer = { aux: { loading: 1.1 } };
+    expect(getMolFromGram(0.5, polymer)).toBeCloseTo(0.00055, 10);
+    expect(getGramFromMol(0.00055, polymer)).toBeCloseTo(0.5, 10);
+  });
   it('updates yield when product mass changes', async () => {
     const reaction = await setUpReaction();
     const productID = reaction.products[0].id;

@@ -610,6 +610,27 @@ RSpec.describe Sample do
       end
     end
 
+    context 'with a decoupled sample or a polymer' do
+      it 'takes the molecular mass of a decoupled sample', :aggregate_failures do
+        sample.update!(decoupled: true, molecular_mass: 50.0, molarity_value: 0.0)
+
+        expect(sample.convert_amount_to_mol(100, 'g')).to eq(2.0) # 100g / 50g/mol
+        expect(sample.convert_amount_to_mol(1.0, 'l')).to eq(24.0) # 1200g / 50g/mol
+      end
+
+      it 'takes the molecular weight of the structure of a decoupled sample without a molecular mass' do
+        sample.update!(decoupled: true, molecular_mass: nil)
+
+        expect(sample.convert_amount_to_mol(200, 'g')).to eq(2.0)
+      end
+
+      it 'takes the loading of a polymer' do
+        sample.residues = [build(:residue, custom_info: attributes_for(:residue)[:custom_info].merge('loading' => 1.1))]
+
+        expect(sample.convert_amount_to_mol(0.5, 'g')).to be_within(1e-9).of(0.00055) # 0.5g * 1.1mmol/g
+      end
+    end
+
     context 'with mol unit' do
       it 'returns the amount as-is for mol unit' do
         result = sample.convert_amount_to_mol(2.5, 'mol')

@@ -81,8 +81,8 @@ module UnitConvertable
 
     case unit
     when 'g'
-      ## feedstock in mmol = g * 1000 / molecular weight (g/mol)
-      value * 1000 / molecule.molecular_weight
+      ## a weighed feedstock counts as any other material: g * 1000 * purity / molecular weight (g/mol)
+      convert_to_unit(value, 'mol', true)
     when 'l'
       purity_factor = purity || 1.0
       ideal_gas_constant = 0.0821

@@ -62,6 +62,10 @@ RSpec.describe Reactable, type: :module do
 
         expect(reactable.convert_temperature_to_kelvin(temperature)).to be_nil
       end
+
+      it 'returns nil for a temperature unit it does not know' do
+        expect(reactable.convert_temperature_to_kelvin({ 'value' => 20, 'unit' => 'C' })).to be_nil
+      end
     end
 
     describe '#reaction_vessel_volume' do
@@ -77,6 +81,10 @@ RSpec.describe Reactable, type: :module do
         result = reactable.reaction_vessel_volume(vessel)
 
         expect(result).to eq(2)
+      end
+
+      it 'keeps the fraction of a vessel size in liters' do
+        expect(reactable.reaction_vessel_volume({ 'amount' => 0.5, 'unit' => 'l' })).to eq(0.5)
       end
 
       it 'returns nil for unsupported units' do
@@ -297,6 +305,78 @@ RSpec.describe Reactable, type: :module do
           'turnover_frequency' => { 'unit' => 'TON/h', 'value' => 0.00039996288217798476 },
         }
         expect(updated_gas_materials.first.gas_phase_data).to eq(updated_gas_phase_data)
+      end
+
+      it 'skips a gas product without gas phase data' do
+        product_sample.update!(gas_phase_data: nil)
+
+        expect { reactable.update_gas_material(10) }.not_to raise_error
+      end
+    end
+
+    # calculated by hand: 0.5 l of a feedstock of purity 0.8 at 294 K are 0.4 / 24.1374 = 0.0165718 mol
+    describe '#update_equivalent' do
+      let(:feedstock) do
+        create(:sample, target_amount_value: 0.5, target_amount_unit: 'l', molarity_value: 0, purity: 0.8)
+      end
+      let(:catalyst) { create(:sample, target_amount_value: 0.002, target_amount_unit: 'mol') }
+
+      before do
+        create(:reactions_starting_material_sample, reaction: reaction, sample: feedstock, reference: true,
+                                                    gas_type: 'feedstock')
+      end
+
+      it 'relates a material to a feedstock given as a volume' do
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: catalyst, gas_type: 'catalyst')
+        link.update_equivalent
+
+        # 0.002 mol / 0.0165718 mol
+        expect(link.equivalent).to be_within(1e-6).of(0.120687)
+      end
+
+      it 'relates a material to a feedstock given in grams, with its purity' do
+        feedstock.update!(target_amount_value: 1.0, target_amount_unit: 'g', purity: 0.5)
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: catalyst, gas_type: 'catalyst')
+        link.update_equivalent
+
+        # 0.002 mol / (1 g * 0.5 / molecular weight)
+        expect(link.equivalent).to be_within(1e-6).of(0.004 * feedstock.molecule.molecular_weight)
+      end
+
+      it 'takes the molecular mass of a decoupled feedstock given in grams', :aggregate_failures do
+        feedstock.update!(target_amount_value: 1.0, target_amount_unit: 'g', decoupled: true, molecular_mass: 40,
+                          molecule: Molecule.find_or_create_dummy)
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: catalyst, gas_type: 'catalyst')
+
+        # 0.002 mol / (1 g * 0.8 / 40 g/mol)
+        expect { link.update_equivalent }.not_to raise_error
+        expect(link.equivalent).to be_within(1e-6).of(0.1)
+      end
+
+      it 'gives a gas product the yield the scheme shows' do
+        product_sample.update!(gas_type: 'gas', equivalent: 0)
+        product_sample.update_equivalent
+
+        # 100000 ppm in 0.5 l at 1 °C are 0.05 / 22.507715 = 0.00222146 mol, over 0.0165718 mol
+        expect(product_sample.equivalent).to be_within(1e-6).of(0.134051)
+      end
+
+      it 'leaves the yield of a gas product without values as it is' do
+        product_sample.update!(gas_type: 'gas', equivalent: 0.3, gas_phase_data: nil)
+
+        expect { product_sample.update_equivalent }.not_to(change { product_sample.reload.equivalent })
+      end
+    end
+
+    describe '#update_equivalent against a mixture' do
+      it 'keeps the equivalent the scheme saved' do
+        mixture = create(:sample, sample_type: Sample::SAMPLE_TYPE_MIXTURE, decoupled: true)
+        create(:reactions_starting_material_sample, reaction: reaction, sample: mixture, reference: true)
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: sample_with_target_amount,
+                                                  equivalent: 1.5)
+        link.update_equivalent
+
+        expect(link.reload.equivalent).to eq(1.5)
       end
     end
   end
