@@ -246,6 +246,7 @@ module Reactable
   def update_gas_material(catalyst_mol_value)
     find_reaction_sample_by_id.each do |material|
       gas_phase_data = material.gas_phase_data
+      next if gas_phase_data.nil?
 
       reaction_vessel = find_reaction_vessel
       vessel_volume = reaction_vessel_volume(reaction_vessel)

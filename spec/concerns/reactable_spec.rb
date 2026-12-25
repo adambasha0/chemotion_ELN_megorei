@@ -302,6 +302,12 @@ RSpec.describe Reactable, type: :module do
         }
         expect(updated_gas_materials.first.gas_phase_data).to eq(updated_gas_phase_data)
       end
+
+      it 'skips a gas product without gas phase data' do
+        product_sample.update!(gas_phase_data: nil)
+
+        expect { reactable.update_gas_material(10) }.not_to raise_error
+      end
     end
   end
 end
