@@ -334,6 +334,25 @@ RSpec.describe Reactable, type: :module do
         expect(link.equivalent).to be_within(1e-6).of(0.120687)
       end
 
+      it 'relates a material to a feedstock given in grams, with its purity' do
+        feedstock.update!(target_amount_value: 1.0, target_amount_unit: 'g', purity: 0.5)
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: catalyst, gas_type: 'catalyst')
+        link.update_equivalent
+
+        # 0.002 mol / (1 g * 0.5 / molecular weight)
+        expect(link.equivalent).to be_within(1e-6).of(0.004 * feedstock.molecule.molecular_weight)
+      end
+
+      it 'takes the molecular mass of a decoupled feedstock given in grams', :aggregate_failures do
+        feedstock.update!(target_amount_value: 1.0, target_amount_unit: 'g', decoupled: true, molecular_mass: 40,
+                          molecule: Molecule.find_or_create_dummy)
+        link = create(:reactions_reactant_sample, reaction: reaction, sample: catalyst, gas_type: 'catalyst')
+
+        # 0.002 mol / (1 g * 0.8 / 40 g/mol)
+        expect { link.update_equivalent }.not_to raise_error
+        expect(link.equivalent).to be_within(1e-6).of(0.1)
+      end
+
       it 'gives a gas product the yield the scheme shows' do
         product_sample.update!(gas_type: 'gas', equivalent: 0)
         product_sample.update_equivalent
