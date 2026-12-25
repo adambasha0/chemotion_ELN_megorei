@@ -79,6 +79,10 @@ RSpec.describe Reactable, type: :module do
         expect(result).to eq(2)
       end
 
+      it 'keeps the fraction of a vessel size in liters' do
+        expect(reactable.reaction_vessel_volume({ 'amount' => 0.5, 'unit' => 'l' })).to eq(0.5)
+      end
+
       it 'returns nil for unsupported units' do
         vessel = { 'amount' => 2, 'unit' => nil }
         result = reactable.reaction_vessel_volume(vessel)

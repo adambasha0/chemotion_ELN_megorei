@@ -137,7 +137,7 @@ module Reactable
     when 'ml'
       reaction_vessel['amount'].to_f / 1000.0
     when 'l'
-      reaction_vessel['amount'].to_i
+      reaction_vessel['amount'].to_f
     end
   end
 
