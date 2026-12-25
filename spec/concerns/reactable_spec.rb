@@ -314,12 +314,12 @@ RSpec.describe Reactable, type: :module do
       end
     end
 
+    # calculated by hand: 0.5 l of a feedstock of purity 0.8 at 294 K are 0.4 / 24.1374 = 0.0165718 mol
     describe '#update_equivalent' do
       let(:feedstock) do
-        create(:sample, target_amount_value: 0.5, target_amount_unit: 'l', molarity_value: 0, purity: 1)
+        create(:sample, target_amount_value: 0.5, target_amount_unit: 'l', molarity_value: 0, purity: 0.8)
       end
       let(:catalyst) { create(:sample, target_amount_value: 0.002, target_amount_unit: 'mol') }
-      let(:feedstock_moles) { 0.5 / (0.0821 * 294) }
 
       before do
         create(:reactions_starting_material_sample, reaction: reaction, sample: feedstock, reference: true,
@@ -330,15 +330,16 @@ RSpec.describe Reactable, type: :module do
         link = create(:reactions_reactant_sample, reaction: reaction, sample: catalyst, gas_type: 'catalyst')
         link.update_equivalent
 
-        expect(link.equivalent).to be_within(1e-9).of(0.002 / feedstock_moles)
+        # 0.002 mol / 0.0165718 mol
+        expect(link.equivalent).to be_within(1e-6).of(0.120687)
       end
 
       it 'gives a gas product the yield the scheme shows' do
         product_sample.update!(gas_type: 'gas', equivalent: 0)
         product_sample.update_equivalent
-        gas_moles = 100_000 * 0.5 / (0.0821 * 274.15 * 1_000_000)
 
-        expect(product_sample.equivalent).to be_within(1e-9).of(gas_moles / feedstock_moles)
+        # 100000 ppm in 0.5 l at 1 °C are 0.05 / 22.507715 = 0.00222146 mol, over 0.0165718 mol
+        expect(product_sample.equivalent).to be_within(1e-6).of(0.134051)
       end
 
       it 'leaves the yield of a gas product without values as it is' do
